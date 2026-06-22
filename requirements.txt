@@ -1,36 +1,38 @@
 # Django 核心
-django>=4.2,<5.1
+django>=6.0
 djangorestframework>=3.14
 django-cors-headers>=4.0
 django-filter>=23.0
-django-unfold>=0.30        # 现代化 Admin UI
+django-unfold>=0.30
+
+# API 自动文档
+drf-spectacular>=0.29
+
+# 开发工具
+django-extensions>=4.1
+pydotplus>=2.0          # ER图依赖
 
 # 数据库
 psycopg2-binary>=2.9
 dj-database-url>=2.0
 
-# 钉钉集成
-dingtalk-sdk>=1.0
-
-# 数据看板/报表
-django-import-export>=4.0   # Excel 导入导出
+# 文档生成
+python-docx>=1.0
 openpyxl>=3.1
-reportlab>=4.0              # PDF 导出
 
-# 图表
-django-echarts>=1.0
-
-# 审批流 (可选，OA审批不够用时自建)
-# django-viewflow>=2.1
+# AI
+openai>=1.0             # DeepSeek API (OpenAI兼容)
 
 # 工具
 python-dotenv>=1.0
-django-ckeditor>=6.0        # 富文本编辑器
-django-auditlog>=2.0        # 操作审计日志
-
-# 任务队列 (异步通知等)
-celery>=5.3
-redis>=4.5
 
 # 生产部署
 gunicorn>=21.0
+whitenoise>=6.0
+
+# 可选（暂未启用）
+# celery>=5.3
+# redis>=4.5
+# django-import-export>=4.0
+# django-ckeditor>=6.0
+# django-auditlog>=2.0
