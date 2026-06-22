@@ -1,0 +1,108 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}商机看板{% endblock %}
+
+{% block extrastyle %}
+<style>
+  .kanban-container { display:flex; gap:16px; overflow-x:auto; padding:10px 0; min-height:70vh; }
+  .kanban-col { min-width:260px; max-width:300px; flex:1; background:#f5f7fa; border-radius:10px; padding:12px; }
+  .kanban-col-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding:0 4px; }
+  .kanban-col-header h3 { font-size:14px; font-weight:600; margin:0; }
+  .kanban-col-header .count { background:#fff; padding:2px 8px; border-radius:12px; font-size:12px; color:#666; }
+  .kanban-cards { min-height:100px; }
+  .kanban-card { background:#fff; border-radius:8px; padding:14px; margin-bottom:8px; border:1px solid #e8e8e8; cursor:grab; transition:all .2s; }
+  .kanban-card:hover { box-shadow:0 4px 16px rgba(0,0,0,.1); transform:translateY(-1px); }
+  .kanban-card:active { cursor:grabbing; }
+  .kanban-card .card-title { font-size:13px; font-weight:600; margin-bottom:6px; color:#2c3e50; }
+  .kanban-card .card-meta { font-size:11px; color:#888; display:flex; gap:10px; flex-wrap:wrap; }
+  .kanban-card .card-value { font-size:12px; font-weight:600; color:#27ae60; margin-top:4px; }
+  .card-owner { font-size:11px; margin-top:4px; color:#7F8C8D; }
+  .priority-hot { border-left:3px solid #e74c3c; }
+  .priority-warm { border-left:3px solid #f39c12; }
+  .priority-cold { border-left:3px solid #95a5a6; }
+  .sortable-ghost { opacity:.3; background:#d9e6f2; }
+  .sortable-drag { box-shadow:0 8px 24px rgba(0,0,0,.15) !important; transform:rotate(2deg); }
+  .btn { padding:8px 16px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:500; text-decoration:none; display:inline-flex; align-items:center; gap:4px; }
+  .btn-primary { background:#2980B9; color:#fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1 style="font-size:22px;margin-bottom:4px;">📋 商机看板</h1>
+  <p style="color:#888;margin-bottom:12px;">拖拽卡片移动商机阶段 · 点击标题进入详情</p>
+
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <a href="/dashboard/" style="padding:8px 16px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;text-decoration:none;font-size:13px;">← 数据看板</a>
+    <a href="/admin/crm/opportunity/add/" class="btn btn-primary">＋ 新建商机</a>
+  </div>
+
+  <select onchange="location.search='?region='+this.value" style="margin-bottom:12px;padding:6px 10px;border:1px solid #ddd;border-radius:6px;">
+    <option value="all">全部区域</option>
+    {% for r in regions %}
+    <option value="{{ r.id }}" {% if request.GET.region == r.id|stringformat:"s" %}selected{% endif %}>{{ r.name }}</option>
+    {% endfor %}
+  </select>
+
+  <div class="kanban-container" id="kanbanContainer">
+    {% for col in stage_data %}
+    <div class="kanban-col" data-stage="{{ col.key }}">
+      <div class="kanban-col-header">
+        <h3 style="color:{{ col.color }}">{{ col.label }}</h3>
+        <span class="count">{{ col.items|length }}</span>
+      </div>
+      <div class="kanban-cards">
+        {% for opp in col.items %}
+        <div class="kanban-card priority-{{ opp.priority }}" data-id="{{ opp.id }}">
+          <div class="card-title">
+            <a href="/admin/crm/opportunity/{{ opp.id }}/change/" style="color:#2c3e50;text-decoration:none;">{{ opp.title|truncatechars:50 }}</a>
+          </div>
+          <div class="card-meta">
+            <span>{{ opp.account.short_name|default:opp.account.name|truncatechars:15 }}</span>
+            <span>{{ opp.get_priority_display }}</span>
+          </div>
+          {% if opp.estimated_value %}
+          <div class="card-value">¥{{ opp.estimated_value|floatformat:0 }}万</div>
+          {% endif %}
+          <div class="card-owner">{{ opp.bd_owner.get_full_name|default:opp.bd_owner.username }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+document.querySelectorAll('.kanban-cards').forEach(function(el) {
+  new Sortable(el, {
+    group: 'opportunities',
+    animation: 200,
+    ghostClass: 'sortable-ghost',
+    dragClass: 'sortable-drag',
+    onEnd: function(evt) {
+      var card = evt.item;
+      var oppId = card.dataset.id;
+      var newCol = evt.to.closest('.kanban-col');
+      var newStage = newCol.dataset.stage;
+      var oldStage = evt.from.closest('.kanban-col').dataset.stage;
+      if (newStage === oldStage) return;
+
+      var csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+      fetch('/api/opportunities/' + oppId + '/update_stage/', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ stage: newStage })
+      }).then(function(r) { return r.json(); }).then(function(data) {
+        document.querySelectorAll('.kanban-col').forEach(function(col) {
+          var count = col.querySelector('.kanban-cards').children.length;
+          col.querySelector('.count').textContent = count;
+        });
+      });
+    }
+  });
+});
+</script>
+{% endblock %}

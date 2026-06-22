@@ -1,0 +1,36 @@
+# Django
+*.pyc
+__pycache__/
+*.log
+*.pot
+*.py[cod]
+db.sqlite3
+media/
+staticfiles/
+
+# Environment
+.env
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project backups
+*.bak
+~$*.docx
+
+# Seed data exports (generated, not source)
+fixtures/*.json
+!fixtures/README.md
+
+# Task outputs
+tasks/

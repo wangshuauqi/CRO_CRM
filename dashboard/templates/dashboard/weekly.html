@@ -1,0 +1,102 @@
+{% extends "admin/base_site.html" %}
+{% block title %}BD 周报{% endblock %}
+{% block content %}
+<div id="content-main">
+  <h1 style="font-size:22px;margin-bottom:4px;">📊 BD 周报</h1>
+  <p style="color:#888;margin-bottom:12px;" id="weekRange">自动汇总本周 BD 活动数据</p>
+
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <a href="/dashboard/" class="btn-outline">← 数据看板</a>
+    <button class="btn-primary" onclick="genAISummary(this)">🤖 AI 生成周报总结</button>
+    <button class="btn-outline" id="copyBtn" style="display:none;" onclick="copySummary()">📋 一键复制</button> <button class="btn-success" id="saveBtn" style="display:none;" onclick="saveWeekly()">💾 保存周报</button>
+  </div>
+
+  <!-- AI 总结 -->
+  <div id="aiSummary" style="display:none;background:linear-gradient(135deg,#f0f7ff,#f0fff4);border:1px solid #2980B9;border-radius:10px;padding:20px;margin-bottom:16px;"></div>
+
+  <!-- 概览卡片 -->
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px;" id="summaryCards"></div>
+
+  <!-- 每人明细 -->
+  <div class="panel"><h3>👥 BD 人员本周明细</h3>
+    <table style="width:100%;border-collapse:collapse;" id="userTable">
+      <thead><tr style="background:#f5f7fa;"><th style="padding:10px;text-align:left;">BD</th><th>拜访</th><th>电话</th><th>方案</th><th>展会</th><th>合计</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <!-- 预警 -->
+  <div class="panel" style="margin-top:20px;"><h3>⚠️ 商机健康度预警</h3><div id="healthAlerts"></div></div>
+</div>
+
+<script>
+function btnOut() { return 'padding:8px 16px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;text-decoration:none;font-size:13px;display:inline-flex;align-items:center;gap:4px;'; }
+function btnPri() { return 'padding:8px 16px;background:#2980B9;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;'; }
+document.addEventListener('DOMContentLoaded', function(){
+  document.querySelectorAll('.btn-outline').forEach(function(el){ el.style.cssText = btnOut(); });
+  document.querySelectorAll('.btn-primary').forEach(function(el){ el.style.cssText = btnPri(); });
+});
+
+function genAISummary(btn) {
+  btn.disabled = true; btn.textContent = '⏳ AI生成中...';
+  var el = document.getElementById('aiSummary');
+  el.style.display = 'block'; el.innerHTML = '<span class="spinner"></span> AI 正在分析本周数据生成周报总结...';
+  fetch('/api/ai/weekly-summary/').then(function(r){return r.json();}).then(function(d){
+    el.innerHTML = '<div style="font-size:14px;line-height:1.8;">' + d.summary.replace(/\n/g,'<br>') + '</div>';
+    btn.textContent = '🔄 重新生成';
+    btn.disabled = false;
+    document.getElementById('copyBtn').style.display = 'inline-flex'; document.getElementById('saveBtn').style.display = 'inline-flex';
+  }).catch(function(){ el.innerHTML='AI服务异常'; btn.disabled=false; btn.textContent='🔄 重试'; });
+}
+
+function copySummary() {
+  var text = document.getElementById('aiSummary').innerText;
+  navigator.clipboard.writeText(text).then(function(){
+    var btn = document.getElementById('copyBtn');
+    btn.textContent = '✅ 已复制'; setTimeout(function(){btn.textContent='📋 一键复制';}, 2000);
+  });
+}
+
+fetch('/api/dashboard/weekly-report/')
+  .then(function(r){return r.json();}).then(function(data){
+    document.getElementById('weekRange').textContent = '统计周期: ' + data.week;
+    var s = data.summary;
+    document.getElementById('summaryCards').innerHTML =
+      '<div class="card"><div class="lbl">本周活动</div><div class="val blue">'+s.total_activities+'</div></div>'+
+      '<div class="card"><div class="lbl">新增商机</div><div class="val green">'+s.new_opportunities+'</div></div>'+
+      '<div class="card"><div class="lbl">本周赢单</div><div class="val green">'+s.won_opportunities+'</div></div>'+
+      '<div class="card"><div class="lbl">高危商机</div><div class="val red">'+s.at_risk_opportunities+'</div></div>'+
+      '<div class="card"><div class="lbl">停滞商机</div><div class="val orange">'+s.stalled_opportunities+'</div></div>';
+
+    document.querySelector('#userTable tbody').innerHTML = data.by_user.map(function(u){
+      return '<tr><td style="padding:8px;font-weight:500;">'+u.created_by__username+'</td><td style="text-align:center;">'+u.visits+'</td><td style="text-align:center;">'+u.calls+'</td><td style="text-align:center;">'+u.proposals+'</td><td style="text-align:center;">'+u.conferences+'</td><td style="text-align:center;font-weight:700;">'+u.total+'</td></tr>';
+    }).join('');
+
+    var alerts = '';
+    if(s.at_risk_opportunities>0) alerts+='<div style="color:#e74c3c;font-weight:600;">🔴 '+s.at_risk_opportunities+'个商机超14天未跟进</div>';
+    if(s.stalled_opportunities>0) alerts+='<div style="color:#f39c12;font-weight:600;margin-top:8px;">🟡 '+s.stalled_opportunities+'个商机7-14天未跟进</div>';
+    if(!alerts) alerts='<div style="color:#27ae60;font-weight:600;">✅ 所有活跃商机健康度正常</div>';
+    document.getElementById('healthAlerts').innerHTML = alerts;
+  });
+
+function saveWeekly() {
+  var text = document.getElementById('aiSummary').innerText;
+  var csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  var btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = '保存中...';
+  fetch('/api/ai/save-weekly/', {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrf}, body:JSON.stringify({content:text})})
+    .then(function(r){return r.json();}).then(function(d){
+      btn.textContent = '✅ 已保存 (ID:'+d.id+')';
+      setTimeout(function(){btn.textContent='💾 保存周报'; btn.disabled=false;}, 3000);
+    });
+}
+
+</script>
+<style>
+.card{background:#f8f9fa;border-radius:8px;padding:16px;text-align:center;}
+.card .lbl{font-size:12px;color:#888;}.card .val{font-size:24px;font-weight:700;}
+.val.blue{color:#2980B9;}.val.green{color:#27AE60;}.val.red{color:#E74C3C;}.val.orange{color:#F39C12;}
+.panel{background:#fff;border:1px solid #e8e8e8;border-radius:10px;padding:20px;}
+.panel h3{margin:0 0 12px;}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #ccc;border-top-color:#2980B9;border-radius:50%;animation:spin .6s linear infinite;margin-right:6px;}
+@keyframes spin{to{transform:rotate(360deg);}} .btn-success{background:#27ae60;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;padding:8px 16px;display:inline-flex;align-items:center;gap:4px;}
+</style>
+{% endblock %}

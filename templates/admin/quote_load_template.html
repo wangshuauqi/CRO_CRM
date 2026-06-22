@@ -1,0 +1,206 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static %}
+
+{% block title %}选择报价模板{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>📂 选择报价模板</h1>
+  <p style="color:#7F8C8D;margin-bottom:16px;">
+    勾选需要的项目。套餐行（📦）会自动带入其下所有子项。载入后可在报价编辑页删减。
+  </p>
+
+  <!-- 筛选栏 -->
+  <div style="margin-bottom:20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+    <label style="font-weight:600;">品系筛选：</label>
+    <select id="speciesFilter" onchange="filterBySpecies()" style="padding:8px 16px;border:1px solid #ddd;border-radius:6px;font-size:14px;">
+      <option value="all">全部品系</option>
+      {% for sp in all_species %}
+      <option value="{{ sp.name }}">{{ sp.name }}</option>
+      {% endfor %}
+    </select>
+    <label style="margin-left:16px;font-weight:600;">药物类型：</label>
+    <select id="drugFilter" onchange="filterBySpecies()" style="padding:8px 16px;border:1px solid #ddd;border-radius:6px;font-size:14px;">
+      <option value="all">全部</option>
+      {% for dm in drug_modalities %}
+      <option value="{{ dm }}">{{ dm }}</option>
+      {% endfor %}
+    </select>
+    <span id="filteredCount" style="color:#888;font-size:13px;margin-left:auto;"></span>
+  </div>
+
+  <div style="margin-bottom:16px;display:flex;gap:8px;align-items:center;">
+    <span id="totalSelected" style="font-weight:700;font-size:16px;color:#27AE60;">已选: 0 项</span>
+    <span style="color:#aaa;">|</span>
+    <a href="#" onclick="selectAllVisible()" style="color:#2980B9;font-size:13px;">全选可见</a>
+    <a href="#" onclick="deselectAllVisible()" style="color:#E74C3C;font-size:13px;">取消全选</a>
+  </div>
+
+  <form id="templateForm" method="get" action="{% url 'admin:crm_quote_do_load_template' quote_id=quote_id template_id=0 %}">
+    <input type="hidden" id="selectedIds" name="ids" value="">
+
+  {% for tpl in templates %}
+  <div class="template-card" data-drug="{{ tpl.drug_modality }}">
+    <div class="tpl-header" onclick="toggleTpl(this)">
+      <div style="flex:1;">
+        <strong style="font-size:16px;">{{ tpl.name }}</strong>
+        <span class="tag blue">{{ tpl.get_category_display }}</span>
+        <span class="tag orange">{{ tpl.drug_modality }}</span>
+        <span class="tag green" id="count_{{ tpl.id }}">{{ tpl.visible_count }} 项</span>
+      </div>
+      <span class="expand-icon">▶</span>
+    </div>
+    <div class="tpl-body" style="display:none;">
+      <div class="item-actions">
+        <a href="#" onclick="event.stopPropagation();selectTplAll({{ tpl.id }})">全选本模板</a>
+        <a href="#" onclick="event.stopPropagation();deselectTplAll({{ tpl.id }})">全不选</a>
+      </div>
+      {% for item in tpl.items.all %}
+        {% if not item.is_system_row %}
+        {% with sp_names=item.applicable_species.all|join:"," %}
+      <label class="item-row"
+             data-species="{% if sp_names %}{{ sp_names }}{% else %}all{% endif %}"
+             data-drug="{{ tpl.drug_modality }}"
+             data-template="{{ tpl.id }}">
+        <input type="checkbox" name="item_{{ tpl.id }}" value="{{ item.id }}" onchange="updateCount()" class="tpl-{{ tpl.id }}-cb">
+        <div class="item-info">
+          <span class="item-name">
+            {% if item.is_package %}📦 {% endif %}{{ item.name }}
+            {% if item.subtitle %}<span class="item-subtitle">— {{ item.subtitle|truncatechars:60 }}</span>{% endif %}
+          </span>
+          <span class="item-summary">{{ item.content_summary|truncatechars:80 }}</span>
+        </div>
+        <span class="item-price">¥{{ item.reference_price|default:'面议' }}万</span>
+        <span class="item-duration">{{ item.typical_duration|default:'?' }}月</span>
+        <span class="item-species-tag">{% if sp_names %}{{ sp_names }}{% else %}通用{% endif %}</span>
+      </label>
+        {% endwith %}
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% empty %}
+  <div style="text-align:center;padding:60px;color:#95A5A6;font-size:15px;">
+    📂 暂无可用模板，请先在「报价模板库」中创建模板
+  </div>
+  {% endfor %}
+
+  <div style="margin-top:24px;display:flex;gap:12px;align-items:center;">
+    <button type="button" onclick="loadSelected()" style="padding:14px 32px;background:#27AE60;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:600;font-size:16px;" id="loadBtn" disabled>
+      ✓ 载入选中的项目 (<span id="btnCount">0</span> 项)
+    </button>
+    <a href="{% url 'admin:crm_quote_change' quote_id %}" style="color:#7F8C8D;">← 返回报价单</a>
+  </div>
+  </form>
+</div>
+
+<style>
+.template-card{background:#fff;border:1px solid #ddd;border-radius:8px;margin-bottom:12px;overflow:hidden}
+.tpl-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;cursor:pointer;background:#fafafa;user-select:none}
+.tpl-header:hover{background:#f0f0f0}
+.tag{padding:2px 10px;border-radius:20px;font-size:11px;margin-left:6px}
+.tag.blue{background:#EBF5FB;color:#2980B9}
+.tag.orange{background:#FEF9E7;color:#F39C12}
+.tag.green{background:#E8F8F5;color:#27AE60}
+.expand-icon{font-size:12px;color:#aaa;transition:transform .2s}
+.expand-icon.open{transform:rotate(90deg)}
+.tpl-body{padding:12px 20px;border-top:1px solid #eee}
+.item-actions{margin-bottom:8px;display:flex;gap:12px}
+.item-actions a{font-size:12px;color:#2980B9}
+.item-row{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid #f5f5f5;cursor:pointer;font-size:13px;gap:8px}
+.item-row:hover{background:#fafafa}
+.item-row input[type=checkbox]{margin-right:4px;width:18px;height:18px;cursor:pointer;flex-shrink:0}
+.item-info{flex:1;min-width:0}
+.item-name{font-weight:600;display:block;margin-bottom:2px}
+.item-subtitle{font-weight:400;color:#2980B9;font-size:12px}
+.item-summary{display:block;font-size:12px;color:#888;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-price{width:80px;text-align:right;color:#27AE60;font-weight:600;font-size:12px;flex-shrink:0}
+.item-duration{width:60px;text-align:right;color:#888;font-size:12px;flex-shrink:0}
+.item-species-tag{width:80px;text-align:right;color:#aaa;font-size:11px;flex-shrink:0}
+.item-row.hidden-by-filter{display:none}
+#loadBtn:disabled{background:#aaa;cursor:not-allowed}
+</style>
+
+<script>
+function toggleTpl(header){
+  var body=header.nextElementSibling;
+  var icon=header.querySelector('.expand-icon');
+  if(body.style.display==='none'){
+    body.style.display='block';
+    icon.classList.add('open');
+  }else{
+    body.style.display='none';
+    icon.classList.remove('open');
+  }
+}
+
+function selectTplAll(tplId){
+  document.querySelectorAll('.tpl-'+tplId+'-cb').forEach(function(cb){
+    if(!cb.closest('.item-row').classList.contains('hidden-by-filter')){cb.checked=true}
+  });
+  updateCount();
+}
+function deselectTplAll(tplId){
+  document.querySelectorAll('.tpl-'+tplId+'-cb').forEach(function(cb){cb.checked=false});
+  updateCount();
+}
+function selectAllVisible(){
+  document.querySelectorAll('.item-row:not(.hidden-by-filter) input[type=checkbox]').forEach(function(cb){cb.checked=true});
+  updateCount();
+}
+function deselectAllVisible(){
+  document.querySelectorAll('.item-row:not(.hidden-by-filter) input[type=checkbox]').forEach(function(cb){cb.checked=false});
+  updateCount();
+}
+
+function updateCount(){
+  var total=document.querySelectorAll('.item-row:not(.hidden-by-filter) input[type=checkbox]:checked').length;
+  document.getElementById('totalSelected').textContent='已选: '+total+' 项';
+  document.getElementById('btnCount').textContent=total;
+  var btn=document.getElementById('loadBtn');
+  btn.disabled=total===0;
+}
+
+function filterBySpecies(){
+  var speciesVal=document.getElementById('speciesFilter').value;
+  var drugVal=document.getElementById('drugFilter').value;
+  var visibleCount=0;
+  document.querySelectorAll('.item-row').forEach(function(row){
+    var rowSpecies=row.getAttribute('data-species')||'';
+    var rowDrug=row.getAttribute('data-drug')||'';
+    var speciesMatch=(speciesVal==='all' || rowSpecies==='all' || rowSpecies.indexOf(speciesVal)>=0);
+    var drugMatch=(drugVal==='all' || rowDrug===drugVal);
+    if(speciesMatch && drugMatch){
+      row.classList.remove('hidden-by-filter');
+      visibleCount++;
+    }else{
+      row.classList.add('hidden-by-filter');
+      row.querySelector('input[type=checkbox]').checked=false;
+    }
+  });
+  // Update per-template counts
+  document.querySelectorAll('.template-card').forEach(function(card){
+    var tplVisible=card.querySelectorAll('.item-row:not(.hidden-by-filter)').length;
+    var countSpan=card.querySelector('.tag.green');
+    if(countSpan){countSpan.textContent=tplVisible+' 项';}
+  });
+  document.getElementById('filteredCount').textContent='筛选结果: '+visibleCount+' 项';
+  updateCount();
+}
+
+function loadSelected(){
+  var ids=[];
+  document.querySelectorAll('.item-row:not(.hidden-by-filter) input[type=checkbox]:checked').forEach(function(cb){
+    ids.push(cb.value);
+  });
+  if(ids.length===0){alert('请至少选择一个项目');return;}
+  document.getElementById('selectedIds').value=ids.join(',');
+  document.getElementById('templateForm').submit();
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', function(){
+  filterBySpecies();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "admin/change_form.html" %}
+
+{% block field_sets %}
+{% if ai_brief_url %}
+<div style="background:linear-gradient(135deg,#f0f7ff,#f0fff4);border:1px solid #2980B9;border-radius:10px;padding:16px 20px;margin-bottom:20px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      <strong style="font-size:15px;">🤖 AI 客户洞察</strong>
+      <span style="color:#888;font-size:12px;margin-left:8px;">拜访前自动生成客户简报</span>
+    </div>
+    <button onclick="loadAIBrief()" id="aiBriefBtn" style="padding:8px 16px;background:#2980B9;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">生成简报</button>
+  </div>
+  <div id="aiBriefContent" style="display:none;margin-top:12px;padding:12px;background:#fff;border-radius:8px;font-size:13px;line-height:1.8;"></div>
+</div>
+<script>
+function loadAIBrief() {
+  var btn = document.getElementById('aiBriefBtn');
+  btn.disabled = true; btn.textContent = 'AI 分析中...';
+  var el = document.getElementById('aiBriefContent');
+  el.style.display = 'block';
+  el.innerHTML = '<span style="color:#95a5a6;">⏳ AI 正在分析客户数据...</span>';
+  fetch('{{ ai_brief_url }}').then(function(r){return r.json()}).then(function(d){
+    el.innerHTML = d.brief.replace(/\n/g,'<br>');
+    btn.textContent = '🔄 重新生成'; btn.disabled = false;
+  }).catch(function(){
+    el.innerHTML = '<span style="color:#e74c3c;">AI服务异常</span>';
+    btn.disabled = false; btn.textContent = '🔄 重试';
+  });
+}
+</script>
+{% endif %}
+{{ block.super }}
+{% endblock %}

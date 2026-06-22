@@ -1,0 +1,11 @@
+{% extends "admin/change_form.html" %}
+
+{% block field_sets %}
+{% if quick_actions_html %}
+<div style="background:linear-gradient(135deg,rgba(41,128,185,.04),rgba(39,174,96,.04));border:1px solid rgba(41,128,185,.1);border-radius:12px;padding:16px 20px;margin-bottom:20px;">
+  <div style="font-size:13px;color:#7F8C8D;margin-bottom:10px;">⚡ 快捷操作</div>
+  {{ quick_actions_html }}
+</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

@@ -1,0 +1,226 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}CRO CRM 数据看板{% endblock %}
+
+{% block extrastyle %}
+<style>
+  .dash-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:20px; }
+  .dash-card { background:#fff; border-radius:10px; padding:20px; border:1px solid #e8e8e8; }
+  .dash-card .label { font-size:13px; color:#888; margin-bottom:6px; }
+  .dash-card .value { font-size:26px; font-weight:700; }
+  .dash-charts { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px; }
+  .dash-chart-card { background:#fff; border-radius:10px; padding:20px; border:1px solid #e8e8e8; }
+  .dash-chart-card h3 { margin-bottom:12px; font-size:15px; }
+  .chart-box { width:100%; height:320px; }
+  .full-row { grid-column:1/-1; }
+  .region-filter { margin-bottom:16px; display:flex; gap:10px; align-items:center; }
+  .region-filter select { padding:8px 14px; border:1px solid #ddd; border-radius:6px; font-size:14px; }
+  .region-filter .current { font-weight:600; color:#2980B9; }
+  .spinner { display:inline-block; width:14px; height:14px; border:2px solid #ccc; border-top-color:#2980B9; border-radius:50%; animation:spin .6s linear infinite; margin-right:6px; vertical-align:middle; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1 style="font-size:22px;margin-bottom:4px;">📊 CRO CRM 数据看板</h1>
+  <p style="color:#888;margin-bottom:20px;">赛赋医药 · 商务智能</p>
+
+  <!-- 区域筛选 -->
+  <div class="region-filter">
+    <span>📍 区域:</span>
+    <select id="regionFilter" onchange="filterRegion(this.value)">
+      <option value="all">全部区域</option>
+      {% for r in regions %}
+      <option value="{{ r.id }}" {% if r.id == selected_region %}selected{% endif %}>{{ r.name }}</option>
+      {% endfor %}
+    </select>
+    <span class="current" id="regionLabel">
+      {% if selected_region %}{{ selected_region.name }}{% else %}全部{% endif %}
+    </span>
+  </div>
+
+  <!-- 概览卡片 -->
+  <div class="dash-grid" id="summaryCards"></div>
+
+  <!-- 图表区 -->
+  <div class="dash-charts">
+    <div class="dash-chart-card">
+      <h3>📈 商机漏斗</h3>
+      <div class="chart-box" id="chartFunnel"></div>
+    </div>
+    <div class="dash-chart-card">
+      <h3>📊 获客渠道分析</h3>
+      <div class="chart-box" id="chartSource"></div>
+    </div>
+    <div class="dash-chart-card">
+      <h3>👥 BD本周活跃度</h3>
+      <div class="chart-box" id="chartBDActivity"></div>
+    </div>
+    <div class="dash-chart-card">
+      <h3>💰 回款状态</h3>
+      <div class="chart-box" id="chartCollection"></div>
+    </div>
+  </div>
+
+  <!-- 商机明细表 -->
+  <div class="dash-chart-card full-row" style="margin-top:20px;">
+    <h3>🔥 活跃商机列表</h3>
+    <div id="opportunityTable" style="overflow-x:auto;"></div>
+  </div>
+
+  <!-- AI 分析专家 -->
+  <div class="dash-chart-card full-row" style="margin-top:20px;background:linear-gradient(135deg,#f0f7ff,#f8f9fa);">
+    <h3>💬 AI 分析专家 <span style="font-size:12px;color:#888;font-weight:400;">— 用自然语言提问</span></h3>
+    <div style="display:flex;gap:8px;">
+      <input type="text" id="aiQuestion" placeholder="如：哪个区域商机最多？本月报价转化率？" style="flex:1;padding:10px 14px;border:1px solid #ddd;border-radius:8px;font-size:13px;" onkeydown="if(event.key==='Enter')askAI()">
+      <button onclick="askAI()" style="padding:10px 20px;background:#2980B9;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;">发送</button>
+    </div>
+    <div id="aiAnswer" style="margin-top:8px;font-size:13px;color:#555;"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+let currentRegion = 'all';
+
+function filterRegion(regionId) {
+  currentRegion = regionId;
+  document.getElementById('regionLabel').textContent = '加载中...';
+  loadAll();
+}
+
+// ECharts 实例缓存，避免重复 init
+var chartInstances = {};
+
+function getChart(id) {
+  if (!chartInstances[id]) {
+    var el = document.getElementById(id);
+    if (!el) return null;
+    // 先销毁可能存在的旧实例
+    var old = echarts.getInstanceByDom(el);
+    if (old) old.dispose();
+    chartInstances[id] = echarts.init(el);
+  }
+  return chartInstances[id];
+}
+
+async function loadAll() {
+  var base = '/api/dashboard/';
+  var params = currentRegion !== 'all' ? '?region=' + currentRegion : '';
+
+  try {
+    var results = await Promise.all([
+      fetch(base + 'summary/' + params).then(function(r){ if(!r.ok) throw new Error('summary '+r.status); return r.json(); }),
+      fetch(base + 'bd-activity/' + params).then(function(r){ if(!r.ok) throw new Error('bd '+r.status); return r.json(); }),
+      fetch(base + 'lead-source/' + params).then(function(r){ if(!r.ok) throw new Error('source '+r.status); return r.json(); }),
+      fetch(base + 'opportunity-funnel/' + params).then(function(r){ if(!r.ok) throw new Error('funnel '+r.status); return r.json(); }),
+      fetch(base + 'collection/' + params).then(function(r){ if(!r.ok) throw new Error('collection '+r.status); return r.json(); }),
+    ]);
+    var summary = results[0], bd = results[1], source = results[2], funnel = results[3], collection = results[4];
+
+    renderSummary(summary);
+    renderFunnel(funnel.funnel);
+    renderSource(source.by_source);
+    renderBDActivity(bd.bd_weekly_stats);
+    renderCollection(collection);
+    var label = document.getElementById('regionFilter').selectedOptions[0].textContent;
+    document.getElementById('regionLabel').textContent = label;
+  } catch(e) {
+    console.error('loadAll error:', e);
+    document.getElementById('regionLabel').textContent = '加载失败: ' + e.message;
+  }
+}
+
+function renderSummary(data) {
+  document.getElementById('summaryCards').innerHTML = `
+    <div class="dash-card"><div class="label">本周BD活动</div><div class="value" style="color:#2980B9">${data.bd_activities.this_week}</div></div>
+    <div class="dash-card"><div class="label">活跃商机</div><div class="value" style="color:#E67E22">${data.opportunities.active}</div><div style="font-size:12px;color:#888">金额 ¥${(data.opportunities.pipeline_value/10000).toFixed(0)}万</div></div>
+    <div class="dash-card"><div class="label">本月赢单</div><div class="value" style="color:#27AE60">${data.opportunities.won_this_month}</div></div>
+    <div class="dash-card"><div class="label">待回款</div><div class="value" style="color:#E74C3C">¥${(data.receivable/10000).toFixed(0)}万</div></div>
+    <div class="dash-card"><div class="label">📝 待办任务</div><div class="value" style="color:#F39C12">${data.tasks.todo}</div><div style="font-size:12px;color:#e74c3c">逾期: ${data.tasks.overdue} | 进行中: ${data.tasks.in_progress}</div></div>
+  `;
+}
+
+function renderFunnel(data) {
+  var chart = getChart('chartFunnel');
+  if (!chart) return;
+  chart.setOption({
+    tooltip: { trigger: 'item' },
+    series: [{
+      type: 'funnel', left: '10%', width: '80%',
+      data: data.map(d => ({ name: d.label, value: d.count })),
+      label: { show: true, formatter: '{b}: {c}' },
+    }]
+  });
+}
+
+function renderSource(data) {
+  var chart = getChart('chartSource'); if (!chart) return;
+  chart.setOption({
+    tooltip: { trigger: 'item' },
+    series: [{
+      type: 'pie', radius: ['40%', '70%'],
+      data: data.map(d => ({ name: d.source_channel || '未填', value: d.total })),
+      label: { formatter: '{b}\n{c}个' },
+    }]
+  });
+}
+
+function renderBDActivity(data) {
+  var chart = getChart('chartBDActivity'); if (!chart) return;
+  chart.setOption({
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'category', data: data.map(d => d.created_by__username) },
+    yAxis: { type: 'value' },
+    series: [
+      { name: '拜访', type: 'bar', data: data.map(d => d.visits), itemStyle: { color: '#2980B9' } },
+      { name: '电话', type: 'bar', data: data.map(d => d.calls), itemStyle: { color: '#27AE60' } },
+      { name: '其他', type: 'bar', data: data.map(d => d.total - d.visits - d.calls), itemStyle: { color: '#95A5A6' } },
+    ]
+  });
+}
+
+function renderCollection(data) {
+  var chart = getChart('chartCollection'); if (!chart) return;
+  chart.setOption({
+    tooltip: { trigger: 'item' },
+    series: [{
+      type: 'gauge', radius: '85%',
+      data: [{ value: data.collection_rate, name: '回款率' }],
+      detail: { formatter: '{value}%' },
+      axisLine: { lineStyle: { color: [[0.5,'#E74C3C'],[0.8,'#F39C12'],[1,'#27AE60']], width: 16 } },
+    }]
+  });
+}
+
+function renderOppTable() {
+  fetch('/api/opportunities/?stage__in=initial,needs,solution,quoted,negotiation,contract')
+    .then(r => r.json()).then(data => {
+      let rows = data.results.map(o => `
+        <tr>
+          <td><a href="/admin/crm/opportunity/${o.id}/change/">${o.title}</a></td>
+          <td>${o.stage}</td>
+          <td>${o.priority}</td>
+          <td>¥${(o.estimated_value||0).toLocaleString()}</td>
+          <td>${o.bd_owner_name||''}</td>
+        </tr>
+      `).join('');
+      document.getElementById('opportunityTable').innerHTML =
+        `<table class="data-table" style="width:100%"><thead><tr><th>商机</th><th>阶段</th><th>热度</th><th>预估(万)</th><th>BD</th></tr></thead><tbody>${rows}</tbody></table>`;
+    });
+}
+
+function askAI() {
+  var q = document.getElementById('aiQuestion').value.trim();
+  if (!q) return;
+  var el = document.getElementById('aiAnswer');
+  el.innerHTML = '<span class="spinner"></span> AI分析中...';
+  var csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  fetch('/api/ai/analysis/', {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrf}, body:JSON.stringify({question:q})})
+    .then(r=>r.json()).then(d=>{ el.innerHTML = '<b>AI:</b> '+(d.answer||d.error); });
+}
+document.addEventListener('DOMContentLoaded', () => { loadAll(); renderOppTable(); });
+</script>
+{% endblock %}

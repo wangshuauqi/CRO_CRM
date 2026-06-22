@@ -1,0 +1,49 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}BD 活动日历{% endblock %}
+
+{% block extrastyle %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css" rel="stylesheet">
+<style>
+  #calendar { max-width:1100px; margin:0 auto; background:#fff; padding:20px; border-radius:10px; border:1px solid #e8e8e8; }
+  .fc-event { cursor:pointer; font-size:12px; padding:2px 4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1 style="font-size:22px;margin-bottom:4px;">📅 BD 活动日历</h1>
+  <p style="color:#888;margin-bottom:12px;">蓝色=拜访 绿色=电话 橙色=会议 黄色=下次跟进 点击查看详情</p>
+
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <a href="/dashboard/" style="padding:8px 16px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;text-decoration:none;font-size:13px;">← 数据看板</a>
+    <a href="/dashboard/kanban/" style="padding:8px 16px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;text-decoration:none;font-size:13px;">📋 商机看板</a>
+    <a href="/admin/crm/bdactivity/add/" style="padding:8px 16px;background:#2980B9;color:#fff;border-radius:6px;text-decoration:none;font-size:13px;">＋ 记录活动</a>
+  </div>
+
+  <div id="calendar"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  var calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+    initialView: 'dayGridMonth',
+    locale: 'zh-cn',
+    headerToolbar: { left:'prev,next today', center:'title', right:'dayGridMonth,timeGridWeek,listWeek' },
+    buttonText: { today:'今天', month:'月', week:'周', list:'列表' },
+    events: '/api/dashboard/calendar-events/',
+    eventClick: function(info) {
+      if (info.event.url) { window.open(info.event.url); info.jsEvent.preventDefault(); }
+    },
+    eventDidMount: function(info) {
+      if (info.event.extendedProps.type) {
+        info.el.title = info.event.extendedProps.type + ' | ' + info.event.extendedProps.account + ' | BD: ' + info.event.extendedProps.bd;
+      }
+    }
+  });
+  calendar.render();
+});
+</script>
+{% endblock %}

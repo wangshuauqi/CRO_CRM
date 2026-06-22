@@ -1,0 +1,232 @@
+{% extends "admin/base.html" %}
+{% block footer %}{{ block.super }}
+
+<div id="aiChatFab" style="position:fixed;bottom:24px;right:24px;z-index:9999;">
+  <button id="aiChatToggle" onclick="toggleAIChat()" style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#2980B9,#6C5CE7);color:#fff;border:none;font-size:24px;cursor:pointer;box-shadow:0 4px 16px rgba(41,128,185,.4);" title="AI助手（右键拖拽移动）">🤖</button>
+  <div style="position:absolute;bottom:-2px;right:-2px;width:18px;height:18px;background:#27ae60;border-radius:50%;font-size:9px;color:#fff;display:grid;place-items:center;cursor:move;" title="拖拽移动" onmousedown="startDragFab(event)">↕</div>
+
+  <div id="aiChatPanel" style="display:none;position:absolute;bottom:64px;right:0;width:380px;height:500px;background:#fff;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.15);overflow:hidden;">
+    <div style="background:linear-gradient(135deg,#2980B9,#6C5CE7);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;cursor:move;" onmousedown="startDragPanel(event)">
+      <div><div style="font-weight:600;font-size:14px;">🤖 AI 助手</div><div style="font-size:11px;opacity:.8;" id="aiChatContext">所有登录用户均可使用</div></div>
+      <div style="display:flex;gap:6px;">
+        <button onclick="event.stopPropagation();clearAIChat()" style="background:rgba(255,255,255,.2);border:none;color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:12px;" title="清空">🔄</button>
+        <button onclick="event.stopPropagation();toggleAIChat()" style="background:rgba(255,255,255,.2);border:none;color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:14px;">×</button>
+      </div>
+    </div>
+    <div id="aiChatMessages" style="height:310px;overflow-y:auto;padding:12px;background:#f8f9fa;">
+      <div class="ai-msg bot"><div class="ai-msg-content">你好！我是AI助手。你可以问我任何关于客户、商机、报价的问题。</div></div>
+    </div>
+    <div style="padding:6px 12px;display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid #eee;">
+      <button onclick="sendQuickMsg('帮我生成本周周报')" class="quick-btn blue">📋 生成周报</button>
+      <button onclick="sendQuickMsg('有哪些逾期未跟进的商机')" class="quick-btn orange">⚠️ 逾期商机</button>
+      <button onclick="sendQuickMsg('本月获客情况如何')" class="quick-btn green">📊 获客分析</button>
+      <button onclick="sendQuickMsg('待回款金额有多少')" class="quick-btn red">💰 回款状态</button>
+      <button onclick="sendQuickMsg('谁本周活动最少')" class="quick-btn purple">👥 团队活跃</button>
+    </div>
+    <div style="display:flex;padding:8px 12px;border-top:1px solid #eee;background:#fff;">
+      <input type="text" id="aiChatInput" placeholder="输入问题..." onkeydown="if(event.key==='Enter')sendAIMsg()" style="flex:1;padding:8px 12px;border:1px solid #ddd;border-radius:20px;font-size:13px;outline:none;">
+      <button onclick="sendAIMsg()" style="margin-left:6px;padding:8px 14px;background:#2980B9;color:#fff;border:none;border-radius:20px;cursor:pointer;font-size:13px;">发送</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.ai-msg{margin-bottom:8px;display:flex}.ai-msg.user{justify-content:flex-end}
+.ai-msg-content{max-width:85%;padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.6;word-break:break-word}
+.ai-msg.user .ai-msg-content{background:#2980B9;color:#fff;border-bottom-right-radius:2px}
+.ai-msg.bot .ai-msg-content{background:#fff;color:#333;border-bottom-left-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+@keyframes aiPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+#aiChatToggle:hover{animation:aiPulse 1s infinite}
+.quick-btn{padding:4px 10px;border-radius:14px;font-size:11px;cursor:pointer;border:1px solid;background:#fff}
+.quick-btn.blue{border-color:#2980B9;color:#2980B9}.quick-btn.orange{border-color:#F39C12;color:#F39C12}
+.quick-btn.green{border-color:#27AE60;color:#27AE60}.quick-btn.red{border-color:#E74C3C;color:#E74C3C}
+.quick-btn.purple{border-color:#8E44AD;color:#8E44AD}
+</style>
+
+<script>
+var aiMessages=[],csrf=document.querySelector('[name=csrfmiddlewaretoken]')?.value||'';
+var dragEl=null,dragStartX=0,dragStartY=0,elStartLeft=0,elStartTop=0;
+var useTopLeft=false;
+
+function startDragFab(e){e.preventDefault();e.stopPropagation();
+  var fab=document.getElementById('aiChatFab');
+  var r=fab.getBoundingClientRect();
+  // Switch from right/bottom to left/top for reliable dragging
+  if(!useTopLeft){useTopLeft=true;fab.style.right='auto';fab.style.bottom='auto';fab.style.left=(r.left)+'px';fab.style.top=(r.top)+'px';r=fab.getBoundingClientRect();}
+  dragEl=fab;dragStartX=e.clientX;dragStartY=e.clientY;elStartLeft=r.left;elStartTop=r.top;}
+
+document.addEventListener('mousemove',function(e){
+  if(!dragEl)return;
+  var dx=e.clientX-dragStartX,dy=e.clientY-dragStartY;
+  dragEl.style.left=(elStartLeft+dx)+'px';dragEl.style.top=(elStartTop+dy)+'px';
+});
+document.addEventListener('mouseup',function(){dragEl=null;});
+
+function toggleAIChat(){
+  var p=document.getElementById('aiChatPanel');
+  p.style.display=p.style.display==='none'?'block':'none';
+  if(p.style.display==='block'){document.getElementById('aiChatInput').focus();updateContext()}
+}
+function updateContext(){
+  var p=window.location.pathname,ctx=document.getElementById('aiChatContext');
+  if(p.includes('/account/'))ctx.textContent='当前：客户管理';
+  else if(p.includes('/opportunity/'))ctx.textContent='当前：商机管理';
+  else if(p.includes('/quote/'))ctx.textContent='当前：报价管理';
+  else if(p.includes('/bdactivity/'))ctx.textContent='当前：BD活动';
+  else if(p.includes('/dashboard/'))ctx.textContent='当前：数据看板';
+  else ctx.textContent='所有登录用户均可使用';
+}
+function addMsg(role,text){
+  aiMessages.push({role:role,content:text});
+  var d=document.createElement('div');d.className='ai-msg '+role;
+  d.innerHTML='<div class="ai-msg-content">'+text.replace(/\n/g,'<br>')+'</div>';
+  var b=document.getElementById('aiChatMessages');b.appendChild(d);b.scrollTop=b.scrollHeight;
+}
+function sendAIMsg(){
+  var i=document.getElementById('aiChatInput'),q=i.value.trim();if(!q)return;
+  addMsg('user',q);i.value='';
+  var l=document.createElement('div');l.className='ai-msg bot';
+  l.innerHTML='<div class="ai-msg-content"><span class="spinner"></span> 思考中...</div>';
+  var b=document.getElementById('aiChatMessages');b.appendChild(l);b.scrollTop=b.scrollHeight;
+  var ctx=aiMessages.slice(-6).map(function(m){return m.content;}).join(' | ');
+  fetch('/api/ai/chat/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({question:q,context:ctx,page:window.location.pathname})})
+    .then(function(r){return r.json()}).then(function(d){l.querySelector('.ai-msg-content').textContent=d.answer||d.error||'error'});
+}
+function sendQuickMsg(m){document.getElementById('aiChatInput').value=m;sendAIMsg()}
+function clearAIChat(){aiMessages=[];document.getElementById('aiChatMessages').innerHTML='';addMsg('bot','对话已清空。')}
+</script>
+<style>.spinner{display:inline-block;width:14px;height:14px;border:2px solid #ccc;border-top-color:#2980B9;border-radius:50%;animation:spin .6s linear infinite;margin-right:6px;vertical-align:middle}@keyframes spin{to{transform:rotate(360deg)}}</style>
+
+<!-- ====== 操作流程图帮助系统 ====== -->
+<div id="helpFab" style="position:fixed;top:12px;right:24px;z-index:9997;">
+  <button onclick="toggleHelpPanel()" style="width:36px;height:36px;border-radius:50%;background:#F39C12;color:#fff;border:none;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(243,156,18,.3);" title="操作流程图">?</button>
+</div>
+
+<div id="helpPanel" style="display:none;position:fixed;top:60px;right:24px;width:420px;max-height:70vh;background:#fff;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.15);z-index:9998;overflow-y:auto;">
+  <div style="background:#F39C12;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-radius:12px 12px 0 0;">
+    <div style="font-weight:600;font-size:14px;" id="helpTitle">操作指南</div>
+    <button onclick="toggleHelpPanel()" style="background:rgba(255,255,255,.2);border:none;color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:16px;">×</button>
+  </div>
+  <div id="helpContent" style="padding:16px;font-size:13px;line-height:1.8;color:#333;"></div>
+</div>
+
+<style>
+.flow-box{background:#f0f7ff;border:1px solid #2980B9;border-radius:8px;padding:8px 12px;margin:6px 0;font-weight:500;text-align:center}
+.flow-box.decision{background:#fef9e7;border-color:#F39C12}
+.flow-box.action{background:#f0fff4;border-color:#27AE60}
+.flow-box.role{font-size:11px;color:#888;font-weight:400;margin-top:-2px}
+.flow-arrow{text-align:center;color:#888;font-size:16px;margin:2px 0}
+</style>
+
+<script>
+var flowcharts = {
+  'quote': {
+    title: '报价管理流程',
+    html: '<div class="flow-box">1. BD在商机页面点击"发起报价请求"<div class="flow-box role">角色: BD</div></div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">2. 报价组长在待办池查看请求<div class="flow-box role">参考: 工作量+擅长药物类型+擅长业务类型</div></div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">3. 组长手动分配报价员</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">4. 报价员制作报价单<div style="font-size:11px;font-weight:400;margin-top:4px;">新建报价单->保存->"从模板载入"->修改动物数量->自动算价->导出Word<br>也支持多次载入不同模板(多模板组合)</div></div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">5. 大区总监 商务审核</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box decision">6. 商务管理中心总经理(金额>=200万才触发)</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">7. 分公司总经理 合规审核</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">8. BD发送客户->进入谈判</div>'+
+      '<div style="margin-top:12px;padding:8px;background:#fff3cd;border-radius:6px;font-size:12px;">提示: 每步超时48小时自动催办。报价员制作时不要手动添加行,用"从模板载入"批量载入后修改。</div>'
+  },
+  'opportunity': {
+    title: '商机管理流程',
+    html: '<div class="flow-box">1. BD在客户详情页创建商机<div class="flow-box role">必填: 商机名称/预估金额/预计签约日期</div></div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">2. 商机进入看板"初步接触"列</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">3. BD记录每次活动(拜访/电话/会议...)</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">4. 每推进一个阶段,拖拽卡片到下一列<div class="flow-box role">或点击卡片->"推进阶段"按钮</div></div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">5. 阶段: 初步接触->需求评估->方案设计->已报价->商务谈判->待签约</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box decision">6. 赢单(成功签约) / 丢单(记录原因+输给谁)</div>'+
+      '<div style="margin-top:12px;padding:8px;background:#e8f5e9;border-radius:6px;font-size:12px;">健康度自动计算: 最近活动<=7天=正常, 7-14天=停滞, >14天=高危<br>看板卡片hover显示快捷按钮: 记录活动/推进阶段/编辑</div>'
+  },
+  'account': {
+    title: '客户管理流程',
+    html: '<div class="flow-box">1. BD录入客户基本信息<div class="flow-box role">最少: 公司名+联系人+手机号+来源渠道</div></div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">2. 客户360视图: 基本信息+联系人+活动+商机+报价+合同</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">3. BD日常活动记录(拜访/电话/会议...)</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">4. 发现商机->创建商机(进入商机管理流程)</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">5. 客户分级S/A/B/C/D,分级影响跟进频率</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box decision">6. 超期未跟进->提醒BD+大区总监->总监决定换人</div>'+
+      '<div style="margin-top:12px;padding:8px;background:#fff3cd;border-radius:6px;font-size:12px;">无公海池机制。丢单不影响客户状态。BD离职由大区总监指定继承人一键迁移。</div>'
+  },
+  'bdactivity': {
+    title: 'BD活动管理流程',
+    html: '<div class="flow-box">1. BD在客户详情页或工作台记录活动</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">2. 选择活动类型(拜访/电话/会议/招待...)</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">3. 填写概要+详细记录+下次跟进日期</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">4. 系统自动更新: 客户最后活动日期+商机健康度</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">5. 到达下次跟进日期->系统推送提醒</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box decision">6. 每日08:00汇总今日需跟进的客户和商机</div>'+
+      '<div style="margin-top:12px;padding:8px;background:#e8f5e9;border-radius:6px;font-size:12px;">快捷操作: 完成活动后一键"创建下次跟进任务",自动填入客户+联系人+下次日期。</div>'
+  },
+  'dashboard': {
+    title: 'BD工作台操作指南',
+    html: '<div class="flow-box">Tab1: 商机看板 - 拖拽推进阶段,点击卡片编辑</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">Tab2: 活动日历 - 月/周/列表视图,颜色区分</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">Tab3: 我的任务 - 待办/进行中/已完成,一键更新</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">底部面板: 今日待办+近期跟进提醒</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box decision">区域筛选: 按大区过滤所有数据</div>'+
+      '<div style="margin-top:12px;padding:8px;background:#e8f5e9;border-radius:6px;font-size:12px;">看板卡片hover显示3个快捷按钮: 记录活动 / 推进阶段 / 编辑详情<br>点击卡片->右侧抽屉面板直接编辑</div>'
+  },
+  'default': {
+    title: 'CRM 操作总览',
+    html: '<div class="flow-box">客户管理: 录入->360视图->活动记录->商机</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">商机管理: 看板拖拽->推进阶段->赢单/丢单</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box action">报价管理: BD发起->组长分配->报价员制作->审核->导出</div>'+
+      '<div class="flow-arrow">&#8595;</div>'+
+      '<div class="flow-box">合同管理: 赢单->生成合同->审批->签署->执行->回款</div>'+
+      '<div style="margin-top:12px;padding:8px;background:#e3f2fd;border-radius:6px;font-size:12px;">点击右上角黄色"?"按钮查看当前模块详细流程。点击右下角蓝色机器人使用AI助手。</div>'
+  }
+};
+
+function toggleHelpPanel(){
+  var p=document.getElementById('helpPanel');
+  if(p.style.display==='block'){
+    p.style.display='none'; return;
+  }
+  p.style.display='block';
+  var path=window.location.pathname;
+  var key='default';
+  if(path.includes('/quote/')) key='quote';
+  else if(path.includes('/opportunity/')) key='opportunity';
+  else if(path.includes('/account/')) key='account';
+  else if(path.includes('/bdactivity/')) key='bdactivity';
+  else if(path.includes('/dashboard/workspace')) key='dashboard';
+  else if(path.includes('/dashboard/')) key='dashboard';
+  var fc=flowcharts[key]||flowcharts['default'];
+  document.getElementById('helpTitle').textContent=fc.title;
+  document.getElementById('helpContent').innerHTML=fc.html;
+}
+</script>
+{% endblock %}

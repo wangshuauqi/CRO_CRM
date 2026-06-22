@@ -1,0 +1,681 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}BD工作台{% endblock %}
+
+{% block extrastyle %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css" rel="stylesheet">
+<style>
+/* ========== Layout ========== */
+.workspace{display:flex;flex-direction:column;gap:16px}
+.ws-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.ws-tabs{display:flex;gap:4px;border-bottom:2px solid #e8e8e8;margin-bottom:4px}
+.ws-tab{padding:8px 20px;border:none;background:transparent;cursor:pointer;font-size:14px;font-weight:500;color:#888;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.ws-tab.active{color:#2980B9;border-bottom-color:#2980B9}
+.ws-tab:hover{color:#555}
+.ws-tab-panel{display:none}
+.ws-tab-panel.active{display:block}
+
+/* ========== Kanban ========== */
+.kanban-container{display:flex;gap:16px;overflow-x:auto;padding:10px 0;min-height:55vh}
+.kanban-col{min-width:260px;max-width:300px;flex:1;background:#f5f7fa;border-radius:10px;padding:12px}
+.kanban-col-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:0 4px}
+.kanban-col-header h3{font-size:14px;font-weight:600;margin:0}
+.kanban-col-header .count{background:#fff;padding:2px 8px;border-radius:12px;font-size:12px;color:#666}
+.kanban-cards{min-height:80px}
+.kanban-card{position:relative;background:#fff;border-radius:8px;padding:14px;margin-bottom:8px;border:1px solid #e8e8e8;cursor:grab;transition:all .2s}
+.kanban-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.1);transform:translateY(-1px)}
+.kanban-card:active{cursor:grabbing}
+.kanban-card .card-title{font-size:13px;font-weight:600;margin-bottom:6px;color:#2c3e50;cursor:pointer}
+.kanban-card .card-title:hover{color:#2980B9}
+.kanban-card .card-meta{font-size:11px;color:#888;display:flex;gap:10px;flex-wrap:wrap}
+.kanban-card .card-value{font-size:12px;font-weight:600;color:#27ae60;margin-top:4px}
+.kanban-card .card-owner{font-size:11px;margin-top:4px;color:#7F8C8D}
+.kanban-card .card-actions{display:none;position:absolute;top:6px;right:6px;gap:4px}
+.kanban-card:hover .card-actions{display:flex}
+.card-action-btn{width:28px;height:28px;border-radius:6px;border:1px solid #e0e0e0;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;background:#fff;transition:all .15s}
+.card-action-btn:hover{transform:scale(1.1)}
+.card-action-btn.log{color:#2980B9;border-color:#2980B9}
+.card-action-btn.advance{color:#27AE60;border-color:#27AE60}
+.card-action-btn.edit{color:#F39C12;border-color:#F39C12}
+
+/* Priority */
+.priority-hot{border-left:3px solid #e74c3c}
+.priority-warm{border-left:3px solid #f39c12}
+.priority-cold{border-left:3px solid #95a5a6}
+
+/* Health dot */
+.health-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.health-healthy{background:#27ae60}
+.health-stalled{background:#f39c12}
+.health-at_risk{background:#e74c3c}
+
+/* Sortable */
+.sortable-ghost{opacity:.3;background:#d9e6f2}
+.sortable-drag{box-shadow:0 8px 24px rgba(0,0,0,.15)!important;transform:rotate(2deg)}
+
+/* ========== Drawer ========== */
+.drawer-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.3);z-index:9998}
+.drawer-overlay.open{display:block}
+.drawer{position:fixed;top:0;right:-500px;width:460px;height:100vh;background:#fff;box-shadow:-4px 0 24px rgba(0,0,0,.15);transition:right .3s ease;z-index:9999;overflow-y:auto}
+.drawer.open{right:0}
+.drawer-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid #e8e8e8;background:#f8f9fa;position:sticky;top:0;z-index:1}
+.drawer-body{padding:20px;padding-bottom:80px}
+.drawer-section{margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid #f0f0f0}
+.drawer-section:last-child{border-bottom:none}
+.form-group{margin-bottom:12px}
+.form-group label{display:block;font-size:12px;color:#888;margin-bottom:4px;font-weight:500}
+.form-group input,.form-group select,.form-group textarea{width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;box-sizing:border-box}
+.form-group textarea{resize:vertical}
+.activity-item{padding:8px 12px;background:#f8f9fa;border-radius:6px;margin-bottom:6px;font-size:13px}
+.activity-item .act-date{font-size:11px;color:#888}
+.activity-item .act-type{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;margin-right:6px}
+
+/* ========== Bottom panels ========== */
+.ws-bottom{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+.ws-panel{background:#fff;border:1px solid #e8e8e8;border-radius:10px;padding:16px}
+.ws-panel h4{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:6px}
+.task-row,.upcoming-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f5f5f5;font-size:13px}
+.task-row:last-child,.upcoming-row:last-child{border-bottom:none}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500}
+.pill-high{background:#fde8e8;color:#e74c3c}
+.pill-medium{background:#fef3e2;color:#f39c12}
+.pill-low{background:#f0f0f0;color:#888}
+.pill-todo{background:#e8e8e8;color:#666}
+.pill-progress{background:#d4e6ff;color:#2980B9}
+.pill-overdue{background:#fde8e8;color:#e74c3c}
+
+/* Calendar tab */
+.calendar-container{background:#fff;padding:16px;border-radius:10px;border:1px solid #e8e8e8}
+
+/* Task list tab */
+.task-list-table{width:100%;border-collapse:collapse}
+.task-list-table th{text-align:left;padding:10px;border-bottom:2px solid #e8e8e8;font-size:13px;color:#888}
+.task-list-table td{padding:10px;border-bottom:1px solid #f0f0f0;font-size:13px}
+.task-list-table tr:hover{background:#f8f9fa}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 24px;border-radius:8px;font-size:13px;z-index:99999;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+
+/* Buttons */
+.btn{padding:8px 16px;border-radius:6px;border:none;cursor:pointer;font-size:13px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+.btn-primary{background:#2980B9;color:#fff}
+.btn-success{background:#27AE60;color:#fff}
+.btn-danger{background:#E74C3C;color:#fff}
+.btn-outline{background:#fff;color:#555;border:1px solid #ddd}
+
+/* Modal drawer (for new opportunity) */
+.modal-drawer{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:500px;max-height:80vh;background:#fff;box-shadow:0 8px 40px rgba(0,0,0,.2);border-radius:12px;z-index:9999;overflow-y:auto;display:none}
+.modal-drawer.open{display:block}
+.modal-drawer .drawer-header{border-radius:12px 12px 0 0}
+
+/* Responsive */
+@media(max-width:768px){
+  .ws-bottom{grid-template-columns:1fr}
+  .drawer{width:100vw;right:-100vw}
+  .modal-drawer{width:95vw}
+  .kanban-col{min-width:220px}
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="workspace" id="bdWorkspace">
+  <!-- Header -->
+  <div class="ws-header">
+    <h1 style="font-size:22px;margin:0;">📋 BD工作台</h1>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button onclick="openAddOppModal()" class="btn btn-primary">＋ 新建商机</button>
+      <select id="regionFilter" onchange="loadWorkspaceData()" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;">
+        <option value="all">全部区域</option>
+        {% for r in regions %}
+        <option value="{{ r.id }}" {% if request.GET.region == r.id|stringformat:"s" %}selected{% endif %}>{{ r.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <!-- Tab bar -->
+  <div class="ws-tabs">
+    <button class="ws-tab active" data-tab="kanban" onclick="switchTab('kanban')">📋 商机看板</button>
+    <button class="ws-tab" data-tab="calendar" onclick="switchTab('calendar')">📅 活动日历</button>
+    <button class="ws-tab" data-tab="tasks" onclick="switchTab('tasks')">📝 我的任务</button>
+  </div>
+
+  <!-- Tab: Kanban -->
+  <div class="ws-tab-panel active" id="tab-kanban">
+    <div class="kanban-container" id="kanbanContainer"><div style="padding:40px;color:#888;">加载中...</div></div>
+    <div class="ws-bottom">
+      <div class="ws-panel"><h4>📝 今日待办</h4><div id="todayTasks">加载中...</div></div>
+      <div class="ws-panel"><h4>⏰ 近期跟进</h4><div id="upcomingActivities">加载中...</div></div>
+    </div>
+  </div>
+
+  <!-- Tab: Calendar -->
+  <div class="ws-tab-panel" id="tab-calendar">
+    <div class="calendar-container"><div id="calendar"></div></div>
+  </div>
+
+  <!-- Tab: My Tasks -->
+  <div class="ws-tab-panel" id="tab-tasks">
+    <div class="ws-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h4 style="margin:0;">📝 我的任务列表</h4>
+        <button onclick="loadMyTasks()" class="btn btn-outline" style="font-size:12px;">🔄 刷新</button>
+      </div>
+      <div id="myTasksList" style="overflow-x:auto;">加载中...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Drawer overlay -->
+<div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
+
+<!-- Drawer: Opportunity detail -->
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <h3 style="margin:0;font-size:16px;">✏️ 商机详情</h3>
+    <button onclick="closeDrawer()" style="background:none;border:none;font-size:22px;cursor:pointer;color:#888;">&times;</button>
+  </div>
+  <div class="drawer-body" id="drawerBody">加载中...</div>
+</div>
+
+<!-- Modal: New Opportunity -->
+<div class="drawer-overlay" id="oppModalOverlay" onclick="closeOppModal()"></div>
+<div class="modal-drawer" id="oppModal">
+  <div class="drawer-header">
+    <h3 style="margin:0;">＋ 新建商机</h3>
+    <button onclick="closeOppModal()" style="background:none;border:none;font-size:22px;cursor:pointer;color:#888;">&times;</button>
+  </div>
+  <div class="drawer-body" style="padding-bottom:20px;">
+    <div class="form-group"><label>商机名称 *</label><input type="text" id="newOppTitle" placeholder="例：XX公司-XXX项目临床前CRO服务"></div>
+    <div class="form-group"><label>申办方</label><select id="newOppAccount"><option value="">-- 选择客户 --</option></select></div>
+    <div class="form-group"><label>阶段</label><select id="newOppStage"><option value="initial">初步接触</option><option value="needs">需求评估</option><option value="solution">方案设计</option><option value="quoted">已报价</option><option value="negotiation">谈判</option><option value="contract">待签约</option></select></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div class="form-group"><label>热度</label><select id="newOppPriority"><option value="hot">热(3月内)</option><option value="warm" selected>温(3-6月)</option><option value="cold">冷(6月+)</option></select></div>
+      <div class="form-group"><label>预估金额(万元)</label><input type="number" id="newOppValue" placeholder="0" step="0.01"></div>
+    </div>
+    <div class="form-group"><label>预计签约日期</label><input type="date" id="newOppCloseDate"></div>
+    <button onclick="saveNewOpportunity()" class="btn btn-primary" style="width:100%;padding:12px;justify-content:center;margin-top:8px;">创建商机</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+<script>
+// ====== Constants ======
+function getCSRF() {
+    var name = 'csrftoken';
+    var cookies = document.cookie.split(';');
+    for (var i = 0; i < cookies.length; i++) {
+        var c = cookies[i].trim();
+        if (c.indexOf(name + '=') === 0) return c.substring(name.length + 1);
+    }
+    return '';
+}
+var CSRF = getCSRF();
+var currentOppId = null;
+var currentUserId = {{ user.id }};
+
+// ====== Helpers ======
+function escHtml(s) { if (s == null || s === '') return ''; if (typeof s !== 'string') s = String(s); return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escAttr(s) { if (s == null || s === '') return ''; if (typeof s !== 'string') s = String(s); return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function todayStr() { var d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function toast(msg) { var el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); setTimeout(function(){el.classList.remove('show')}, 2000); }
+
+function stageLabel(s) {
+  var m = {initial:'初步接触',needs:'需求评估',solution:'方案设计',quoted:'已报价',negotiation:'商务谈判',contract:'待签约',won:'赢单',lost:'丢单'};
+  return m[s] || s;
+}
+function stageColor(s) {
+  var m = {initial:'#95a5a6',needs:'#3498db',solution:'#9b59b6',quoted:'#f39c12',negotiation:'#e67e22',contract:'#2ecc71'};
+  return m[s] || '#333';
+}
+function priorityLabel(p) {
+  var m = {hot:'热',warm:'温',cold:'冷'};
+  return m[p] || p;
+}
+
+// ====== Tab Switching ======
+function switchTab(tabName) {
+  document.querySelectorAll('.ws-tab').forEach(function(t){t.classList.toggle('active', t.dataset.tab === tabName)});
+  document.querySelectorAll('.ws-tab-panel').forEach(function(p){p.classList.toggle('active', p.id === 'tab-'+tabName)});
+  if (tabName === 'calendar') initCalendar();
+  if (tabName === 'tasks') loadMyTasks();
+}
+
+// ====== Load Workspace Data ======
+function loadWorkspaceData() {
+  var region = document.getElementById('regionFilter').value;
+  fetch('/api/dashboard/workspace-data/?region='+region)
+    .then(function(r){return r.json()})
+    .then(function(data){
+      renderKanban(data.kanban);
+      renderTodayTasks(data.today_tasks);
+      renderUpcoming(data.upcoming_activities);
+      window._cachedEvents = data.events;
+    });
+}
+
+// ====== Render Kanban ======
+function renderKanban(kanban) {
+  var stages = [
+    {key:'initial', label:'初步接触'},
+    {key:'needs', label:'需求评估'},
+    {key:'solution', label:'方案设计'},
+    {key:'quoted', label:'已报价'},
+    {key:'negotiation', label:'商务谈判'},
+    {key:'contract', label:'待签约'},
+  ];
+  var html = '';
+  stages.forEach(function(s){
+    var items = kanban[s.key] || [];
+    html += '<div class="kanban-col" data-stage="'+s.key+'">';
+    html += '<div class="kanban-col-header"><h3 style="color:'+stageColor(s.key)+'">'+s.label+'</h3><span class="count">'+items.length+'</span></div>';
+    html += '<div class="kanban-cards">';
+    items.forEach(function(opp){
+      var valStr = opp.estimated_value ? '<div class="card-value">&yen;'+Number(opp.estimated_value).toLocaleString()+'万</div>' : '';
+      html += '<div class="kanban-card priority-'+opp.priority+'" data-id="'+opp.id+'">';
+      html += '<div class="card-actions">';
+      html += '<button class="card-action-btn log" title="记录活动" onclick="event.stopPropagation();quickLogActivity('+opp.id+')">&#128221;</button>';
+      html += '<button class="card-action-btn advance" title="推进阶段" onclick="event.stopPropagation();advanceStage('+opp.id+',\''+s.key+'\')">&#10145;</button>';
+      html += '<button class="card-action-btn edit" title="编辑" onclick="event.stopPropagation();openDrawer('+opp.id+')">&#9998;</button>';
+      html += '</div>';
+      html += '<div class="card-title" onclick="openDrawer('+opp.id+')"><span class="health-dot health-'+opp.health+'"></span>'+escHtml(opp.title)+'</div>';
+      html += '<div class="card-meta"><span>'+escHtml(opp.account_name)+'</span><span>'+priorityLabel(opp.priority)+'</span></div>';
+      html += valStr;
+      html += '<div class="card-owner">'+escHtml(opp.bd_owner_name)+'</div>';
+      html += '</div>';
+    });
+    html += '</div></div>';
+  });
+  document.getElementById('kanbanContainer').innerHTML = html;
+  initSortable();
+}
+
+function initSortable() {
+  document.querySelectorAll('.kanban-cards').forEach(function(el){
+    new Sortable(el, {
+      group: 'opportunities',
+      animation: 200,
+      ghostClass: 'sortable-ghost',
+      dragClass: 'sortable-drag',
+      onEnd: function(evt){
+        var card = evt.item;
+        var oppId = card.dataset.id;
+        var newCol = evt.to.closest('.kanban-col');
+        var oldCol = evt.from.closest('.kanban-col');
+        if (!newCol || !oldCol) return;
+        var newStage = newCol.dataset.stage;
+        var oldStage = oldCol.dataset.stage;
+        if (newStage === oldStage) return;
+        fetch('/api/opportunities/'+oppId+'/update_stage/', {
+          method: 'PATCH',
+          headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+          body: JSON.stringify({stage:newStage})
+        }).then(function(r){return r.json()}).then(function(){
+          updateColCounts();
+          toast('阶段已更新: '+stageLabel(newStage));
+        });
+      }
+    });
+  });
+}
+
+function updateColCounts() {
+  document.querySelectorAll('.kanban-col').forEach(function(col){
+    var count = col.querySelector('.kanban-cards').children.length;
+    col.querySelector('.count').textContent = count;
+  });
+}
+
+// ====== Card Actions ======
+function quickLogActivity(oppId) {
+  openDrawer(oppId);
+  setTimeout(function(){
+    var el = document.getElementById('quickActivityForm');
+    if (el) el.scrollIntoView({behavior:'smooth'});
+  }, 500);
+}
+
+function advanceStage(oppId, currentStage) {
+  var order = ['initial','needs','solution','quoted','negotiation','contract'];
+  var idx = order.indexOf(currentStage);
+  if (idx < 0 || idx >= order.length-1) { toast('已是最末阶段'); return; }
+  var nextStage = order[idx+1];
+  fetch('/api/opportunities/'+oppId+'/update_stage/', {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+    body: JSON.stringify({stage:nextStage})
+  }).then(function(r){return r.json()}).then(function(){
+    toast('阶段已推进: '+stageLabel(nextStage));
+    loadWorkspaceData();
+  });
+}
+
+// ====== Drawer ======
+function openDrawer(oppId) {
+  currentOppId = oppId;
+  document.getElementById('drawerOverlay').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawerBody').innerHTML = '<div style="padding:40px;text-align:center;color:#888;"><span class="spinner"></span> 加载中...</div>';
+
+  Promise.all([
+    fetch('/api/opportunities/'+oppId+'/').then(function(r){ if(!r.ok) throw new Error('商机API '+r.status); return r.json(); }),
+    fetch('/api/opportunities/'+oppId+'/activities/').then(function(r){ if(!r.ok) throw new Error('活动API '+r.status); return r.json(); })
+  ]).then(function(results){
+    var opp = results[0];
+    var activities = results[1];
+    renderDrawerContent(opp, Array.isArray(activities) ? activities : (activities.results || []));
+  }).catch(function(err){
+    document.getElementById('drawerBody').innerHTML = '<div style="padding:40px;text-align:center;color:#e74c3c;">加载失败: '+err.message+'<br><button onclick="closeDrawer()" style="margin-top:12px;">关闭</button></div>';
+    console.error('openDrawer error:', err);
+  });
+}
+
+function renderDrawerContent(opp, activities) {
+  var html = '';
+
+  // Edit section
+  html += '<div class="drawer-section">';
+  html += '<h4 style="margin:0 0 12px;font-size:14px;color:#888;">基本信息</h4>';
+  html += '<div class="form-group"><label>商机标题</label><input type="text" id="drawerTitle" value="'+escAttr(opp.title||'')+'"></div>';
+  html += '<div class="form-group"><label>客户</label><input type="text" value="'+escAttr(opp.account_name||opp.account||'')+'" disabled style="background:#f5f5f5;"></div>';
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">';
+  html += '<div class="form-group"><label>阶段</label><select id="drawerStage">'+stageSelectOptions(opp.stage)+'</select></div>';
+  html += '<div class="form-group"><label>热度</label><select id="drawerPriority">'+prioritySelectOptions(opp.priority)+'</select></div>';
+  html += '</div>';
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">';
+  html += '<div class="form-group"><label>预估合同额(万元)</label><input type="number" id="drawerValue" value="'+(opp.estimated_value||'')+'" step="0.01"></div>';
+  html += '<div class="form-group"><label>赢单概率(%)</label><input type="number" id="drawerProbability" value="'+(opp.probability||20)+'" min="0" max="100"></div>';
+  html += '</div>';
+  html += '<div class="form-group"><label>预计签约日期</label><input type="date" id="drawerCloseDate" value="'+(opp.expected_close_date||'')+'"></div>';
+  html += '<div class="form-group"><label>需要的服务</label><textarea id="drawerServices" rows="2">'+escAttr(opp.needed_services||'')+'</textarea></div>';
+  html += '<div class="form-group"><label>药物名称/代号</label><input type="text" id="drawerDrug" value="'+escAttr(opp.drug_name||'')+'"></div>';
+  html += '<div class="form-group"><label>适应症</label><input type="text" id="drawerIndication" value="'+escAttr(opp.indication||'')+'"></div>';
+  html += '<div style="display:flex;gap:8px;margin-top:16px;">';
+  html += '<button onclick="saveDrawerChanges('+opp.id+')" class="btn btn-primary" style="flex:1;padding:10px;justify-content:center;">💾 保存</button>';
+  html += '<button onclick="deleteOpportunity('+opp.id+')" class="btn btn-danger" style="padding:10px 16px;">🗑 删除</button>';
+  html += '</div>';
+  html += '</div>';
+
+  // Activities list
+  html += '<div class="drawer-section">';
+  html += '<h4 style="margin:0 0 10px;font-size:14px;color:#888;">📝 近期活动 ('+activities.length+')</h4>';
+  if (activities.length === 0) {
+    html += '<div style="color:#aaa;font-size:13px;padding:12px;text-align:center;">暂无关联活动</div>';
+  } else {
+    activities.forEach(function(a){
+      html += '<div class="activity-item"><div class="act-date">'+a.activity_date+' <span class="act-type">'+escHtml(a.activity_type_display||a.activity_type||'')+'</span></div><div>'+escHtml(a.title||'')+'</div></div>';
+    });
+  }
+  html += '</div>';
+
+  // Quick add activity form
+  html += '<div class="drawer-section" id="quickActivityForm">';
+  html += '<h4 style="margin:0 0 10px;font-size:14px;color:#888;">＋ 记录新活动</h4>';
+  html += '<div class="form-group"><label>活动类型</label><select id="newActivityType"><option value="visit">现场拜访</option><option value="phone">电话沟通</option><option value="online">线上会议</option><option value="conference">行业会议</option><option value="proposal">提交方案</option><option value="negotiation">商务谈判</option><option value="followup">日常跟进</option><option value="other">其他</option></select></div>';
+  html += '<div class="form-group"><label>概要</label><input type="text" id="newActivityTitle" placeholder="活动概要..."></div>';
+  html += '<div class="form-group"><label>活动日期</label><input type="date" id="newActivityDate" value="'+todayStr()+'"></div>';
+  html += '<div class="form-group"><label>详细记录</label><textarea id="newActivityContent" rows="2" placeholder="详细记录..."></textarea></div>';
+  html += '<div class="form-group"><label>下次跟进日期</label><input type="datetime-local" id="newActivityNext"></div>';
+  html += '<button onclick="saveNewActivity('+opp.id+')" class="btn btn-success" style="width:100%;padding:10px;justify-content:center;">✅ 保存活动</button>';
+  html += '</div>';
+
+  document.getElementById('drawerBody').innerHTML = html;
+}
+
+function closeDrawer() {
+  document.getElementById('drawerOverlay').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+  currentOppId = null;
+}
+
+function stageSelectOptions(current) {
+  var stages = [['initial','初步接触'],['needs','需求评估'],['solution','方案设计'],['quoted','已报价'],['negotiation','谈判'],['contract','待签约']];
+  return stages.map(function(s){return '<option value="'+s[0]+'"'+(s[0]===current?' selected':'')+'>'+s[1]+'</option>'}).join('');
+}
+
+function prioritySelectOptions(current) {
+  var p = [['hot','热(3月内)'],['warm','温(3-6月)'],['cold','冷(6月+)']];
+  return p.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===current?' selected':'')+'>'+x[1]+'</option>'}).join('');
+}
+
+// ====== Save Drawer Changes ======
+async function saveDrawerChanges(oppId) {
+  var updates = {};
+  var t = document.getElementById('drawerTitle');
+  if (t && t.value.trim()) updates.title = t.value.trim();
+  var s = document.getElementById('drawerStage'); if (s) updates.stage = s.value;
+  var p = document.getElementById('drawerPriority'); if (p) updates.priority = p.value;
+  var v = document.getElementById('drawerValue'); updates.estimated_value = v ? (v.value || null) : null;
+  var prob = document.getElementById('drawerProbability'); updates.probability = prob ? (parseInt(prob.value)||20) : 20;
+  var cd = document.getElementById('drawerCloseDate'); updates.expected_close_date = cd ? (cd.value || null) : null;
+  var sv = document.getElementById('drawerServices'); updates.needed_services = sv ? sv.value : '';
+  var dr = document.getElementById('drawerDrug'); updates.drug_name = dr ? dr.value : '';
+  var ind = document.getElementById('drawerIndication'); updates.indication = ind ? ind.value : '';
+
+  var resp = await fetch('/api/opportunities/'+oppId+'/update_field/', {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+    body: JSON.stringify(updates)
+  });
+  if (resp.ok) {
+    toast('保存成功');
+    closeDrawer();
+    loadWorkspaceData();
+  } else {
+    toast('保存失败');
+  }
+}
+
+// ====== Save New Activity from Drawer ======
+async function saveNewActivity(oppId) {
+  var title = document.getElementById('newActivityTitle').value.trim();
+  if (!title) { toast('请输入活动概要'); return; }
+  var data = {
+    activity_type: document.getElementById('newActivityType').value,
+    title: title,
+    activity_date: document.getElementById('newActivityDate').value,
+    content: document.getElementById('newActivityContent').value.trim(),
+    next_activity_date: document.getElementById('newActivityNext').value || null,
+    priority: 'normal',
+  };
+  var resp = await fetch('/api/opportunities/'+oppId+'/add_activity/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+    body: JSON.stringify(data)
+  });
+  if (resp.ok) {
+    toast('活动已记录');
+    openDrawer(oppId); // Refresh drawer
+  } else {
+    toast('创建失败');
+  }
+}
+
+// ====== Delete Opportunity ======
+function deleteOpportunity(oppId) {
+  if (!confirm('确定删除这个商机？此操作不可恢复。')) return;
+  fetch('/api/opportunities/'+oppId+'/', {
+    method: 'DELETE',
+    headers: {'X-CSRFToken':getCSRF()}
+  }).then(function(r){
+    if (r.ok || r.status === 204) {
+      toast('已删除');
+      closeDrawer();
+      loadWorkspaceData();
+    } else {
+      toast('删除失败');
+    }
+  });
+}
+
+// ====== New Opportunity Modal ======
+function openAddOppModal() {
+  document.getElementById('oppModalOverlay').classList.add('open');
+  document.getElementById('oppModal').classList.add('open');
+  // Load account list
+  fetch('/api/accounts/?limit=200')
+    .then(function(r){return r.json()})
+    .then(function(data){
+      var results = data.results || data;
+      var sel = document.getElementById('newOppAccount');
+      sel.innerHTML = '<option value="">-- 选择客户 --</option>' + results.map(function(a){return '<option value="'+a.id+'">'+escHtml(a.name)+'</option>'}).join('');
+    });
+}
+
+function closeOppModal() {
+  document.getElementById('oppModalOverlay').classList.remove('open');
+  document.getElementById('oppModal').classList.remove('open');
+}
+
+async function saveNewOpportunity() {
+  var title = document.getElementById('newOppTitle').value.trim();
+  if (!title) { toast('请输入商机名称'); return; }
+  var data = {
+    title: title,
+    account: document.getElementById('newOppAccount').value || null,
+    stage: document.getElementById('newOppStage').value,
+    priority: document.getElementById('newOppPriority').value,
+    estimated_value: document.getElementById('newOppValue').value || null,
+    expected_close_date: document.getElementById('newOppCloseDate').value || null,
+  };
+  var resp = await fetch('/api/opportunities/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+    body: JSON.stringify(data)
+  });
+  if (resp.ok) {
+    toast('商机已创建');
+    closeOppModal();
+    document.getElementById('newOppTitle').value = '';
+    loadWorkspaceData();
+  } else {
+    var err = await resp.json();
+    toast('创建失败: '+JSON.stringify(err));
+  }
+}
+
+// ====== Bottom Panels ======
+function renderTodayTasks(tasks) {
+  if (!tasks.length) {
+    document.getElementById('todayTasks').innerHTML = '<div style="color:#aaa;font-size:13px;text-align:center;padding:12px;">✅ 暂无待办任务</div>';
+    return;
+  }
+  var html = '';
+  tasks.forEach(function(t){
+    var pClass = t.priority==='high'?'pill-high':t.priority==='medium'?'pill-medium':'pill-low';
+    var sClass = t.status==='todo'?'pill-todo':'pill-progress';
+    var dueBadge = '';
+    if (t.due_date) {
+      var due = new Date(t.due_date);
+      var today = new Date(); today.setHours(0,0,0,0);
+      if (due < today) dueBadge = ' <span class="pill pill-overdue">逾期</span>';
+    }
+    html += '<div class="task-row"><div style="flex:1;min-width:0;"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escHtml(t.title)+dueBadge+'</div><div style="font-size:11px;color:#aaa;">'+(t.account_name||'')+' '+t.due_date+'</div></div><span class="pill '+pClass+'">'+priorityLabel(t.priority)+'</span> <span class="pill '+sClass+'">'+(t.status==='todo'?'待办':'进行中')+'</span></div>';
+  });
+  document.getElementById('todayTasks').innerHTML = html;
+}
+
+function renderUpcoming(items) {
+  if (!items.length) {
+    document.getElementById('upcomingActivities').innerHTML = '<div style="color:#aaa;font-size:13px;text-align:center;padding:12px;">暂无近期跟进安排</div>';
+    return;
+  }
+  var html = '';
+  items.forEach(function(a){
+    var dt = a.next_activity_date ? a.next_activity_date.substring(0,16) : '';
+    html += '<div class="upcoming-row"><div style="flex:1;"><div>'+escHtml(a.title)+'</div><div style="font-size:11px;color:#aaa;">'+escHtml(a.account_name)+' &middot; '+dt+'</div></div><span style="font-size:11px;color:#888;">跟进</span></div>';
+  });
+  document.getElementById('upcomingActivities').innerHTML = html;
+}
+
+// ====== Task Tab ======
+function loadMyTasks() {
+  document.getElementById('myTasksList').innerHTML = '<div style="padding:20px;color:#888;text-align:center;">加载中...</div>';
+  fetch('/api/tasks/?assigned_to='+currentUserId+'&status=todo&status=in_progress')
+    .then(function(r){return r.json()})
+    .then(function(data){
+      var tasks = data.results || data;
+      if (!tasks.length) {
+        document.getElementById('myTasksList').innerHTML = '<div style="color:#aaa;font-size:13px;text-align:center;padding:20px;">暂无任务</div>';
+        return;
+      }
+      var html = '<table class="task-list-table"><thead><tr><th>任务</th><th>客户</th><th>优先级</th><th>状态</th><th>截止日期</th><th>操作</th></tr></thead><tbody>';
+      tasks.forEach(function(t){
+        var pClass = t.priority==='high'?'pill-high':t.priority==='medium'?'pill-medium':'pill-low';
+        var sClass = t.status==='todo'?'pill-todo':t.status==='in_progress'?'pill-progress':t.status==='done'?'':'';
+        var sLabel = t.status==='todo'?'待办':t.status==='in_progress'?'进行中':t.status==='done'?'已完成':'已取消';
+        html += '<tr><td>'+escHtml(t.title)+'</td><td>'+escHtml(t.account_name||'-')+'</td><td><span class="pill '+pClass+'">'+priorityLabel(t.priority)+'</span></td><td><span class="pill '+sClass+'">'+sLabel+'</span></td><td>'+t.due_date+'</td><td>';
+        if (t.status === 'todo') {
+          html += '<button onclick="updateTaskStatus('+t.id+',\'in_progress\')" class="btn btn-outline" style="font-size:11px;padding:4px 8px;">开始</button>';
+        } else if (t.status === 'in_progress') {
+          html += '<button onclick="updateTaskStatus('+t.id+',\'done\')" class="btn btn-success" style="font-size:11px;padding:4px 8px;">完成</button>';
+        }
+        html += '</td></tr>';
+      });
+      html += '</tbody></table>';
+      document.getElementById('myTasksList').innerHTML = html;
+    });
+}
+
+function updateTaskStatus(taskId, newStatus) {
+  fetch('/api/tasks/'+taskId+'/update_status/', {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+    body: JSON.stringify({status:newStatus})
+  }).then(function(r){
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  }).then(function(){
+    toast(newStatus==='done'?'任务已完成':'任务已开始');
+    loadMyTasks();
+  }).catch(function(err){
+    toast('操作失败：'+err.message);
+    console.error('updateTaskStatus error:', err);
+  });
+}
+
+// ====== Calendar ======
+var calendarInstance = null;
+function initCalendar() {
+  if (calendarInstance) { calendarInstance.destroy(); }
+  var el = document.getElementById('calendar');
+  if (!el) return;
+  calendarInstance = new FullCalendar.Calendar(el, {
+    initialView: 'dayGridMonth',
+    locale: 'zh-cn',
+    headerToolbar: {left:'prev,next today', center:'title', right:'dayGridMonth,timeGridWeek,listWeek'},
+    buttonText: {today:'今天', month:'月', week:'周', list:'列表'},
+    height: 'auto',
+    events: '/api/dashboard/calendar-events/',
+    eventClick: function(info) {
+      if (info.event.url) { window.open(info.event.url); info.jsEvent.preventDefault(); }
+    },
+  });
+  calendarInstance.render();
+}
+
+// ====== Init ======
+document.addEventListener('DOMContentLoaded', function(){
+  loadWorkspaceData();
+  // Pre-load account list for new opp modal
+  fetch('/api/accounts/?limit=200').then(function(r){return r.json()}).then(function(data){
+    var results = data.results || data;
+    var sel = document.getElementById('newOppAccount');
+    if (sel && sel.options.length <= 1) {
+      sel.innerHTML = '<option value="">-- 选择客户 --</option>' + results.map(function(a){return '<option value="'+a.id+'">'+escHtml(a.name)+'</option>'}).join('');
+    }
+  });
+});
+
+// Add spinner style
+var spinnerStyle = document.createElement('style');
+spinnerStyle.textContent = '.spinner{display:inline-block;width:14px;height:14px;border:2px solid #ccc;border-top-color:#2980B9;border-radius:50%;animation:spin .6s linear infinite;margin-right:6px;vertical-align:middle}@keyframes spin{to{transform:rotate(360deg)}}';
+document.head.appendChild(spinnerStyle);
+</script>
+{% endblock %}
