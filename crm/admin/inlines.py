@@ -66,11 +66,11 @@ class QuoteLineItemInline(StackedInline):
     def get_fieldsets(self, request, obj=None):
         """固定报价行：移除变量区 fieldset"""
         fieldsets = list(super().get_fieldsets(request, obj))
-        if obj and obj.pk:
-            tpl_item = obj.template_item
-            is_fixed = tpl_item and tpl_item.pricing_mode == 'fixed'
+        # obj 可能是 QuoteLineItem（已有行）或 Quote（父对象/新行），只对 QuoteLineItem 判断
+        from crm.models import QuoteLineItem
+        if isinstance(obj, QuoteLineItem) and obj.pk:
+            is_fixed = obj.template_item and obj.template_item.pricing_mode == 'fixed'
             if is_fixed:
-                # 移除 "🔢 变量区" fieldset（标题以 🔢 开头）
                 fieldsets = [fs for fs in fieldsets if not fs[0].startswith('🔢')]
         return fieldsets
 
