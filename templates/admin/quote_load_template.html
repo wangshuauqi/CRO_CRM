@@ -8,6 +8,7 @@
   <h1>📂 选择报价模板</h1>
   <p style="color:#7F8C8D;margin-bottom:16px;">
     勾选需要的项目。套餐行（📦）会自动带入其下所有子项。载入后可在报价编辑页删减。
+    <b>🟢 动物分组</b>=需填剂量组/动物数 | <b>🔵 固定报价</b>=无动物分组，直接出价
   </p>
 
   <!-- 筛选栏 -->
@@ -72,6 +73,7 @@
         </div>
         <span class="item-price">¥{{ item.reference_price|default:'面议' }}万</span>
         <span class="item-duration">{{ item.typical_duration|default:'?' }}月</span>
+        <span class="item-mode-badge {{ item.pricing_mode }}">{{ item.get_pricing_mode_display }}</span>
         <span class="item-species-tag">{% if sp_names %}{{ sp_names }}{% else %}通用{% endif %}</span>
       </label>
         {% endwith %}
@@ -116,7 +118,10 @@
 .item-summary{display:block;font-size:12px;color:#888;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item-price{width:80px;text-align:right;color:#27AE60;font-weight:600;font-size:12px;flex-shrink:0}
 .item-duration{width:60px;text-align:right;color:#888;font-size:12px;flex-shrink:0}
-.item-species-tag{width:80px;text-align:right;color:#aaa;font-size:11px;flex-shrink:0}
+.item-mode-badge{padding:2px 8px;border-radius:12px;font-size:10px;white-space:nowrap;flex-shrink:0;width:70px;text-align:center}
+.item-mode-badge.fixed{background:#EBF5FB;color:#2980B9}
+.item-mode-badge.animal_group{background:#E8F8F5;color:#27AE60}
+.item-species-tag{width:70px;text-align:right;color:#aaa;font-size:11px;flex-shrink:0}
 .item-row.hidden-by-filter{display:none}
 #loadBtn:disabled{background:#aaa;cursor:not-allowed}
 </style>
@@ -178,7 +183,6 @@ function filterBySpecies(){
       row.querySelector('input[type=checkbox]').checked=false;
     }
   });
-  // Update per-template counts
   document.querySelectorAll('.template-card').forEach(function(card){
     var tplVisible=card.querySelectorAll('.item-row:not(.hidden-by-filter)').length;
     var countSpan=card.querySelector('.tag.green');
@@ -198,7 +202,6 @@ function loadSelected(){
   document.getElementById('templateForm').submit();
 }
 
-// Init
 document.addEventListener('DOMContentLoaded', function(){
   filterBySpecies();
 });

@@ -275,19 +275,25 @@ class QuoteLineItem(models.Model):
         return result
 
     def calculate_price(self):
-        """根据阶梯定价计算价格 — 按 animal_count 匹配折扣档位"""
+        """根据定价模式计算价格：
+        - 动物分组模式：按 animal_count 匹配阶梯折扣
+        - 固定报价模式：直接使用参考价
+        """
         if not self.price_auto_calculated or not self.template_item:
             return self.price
+
+        # 固定报价模式：直接返回参考价，不走阶梯
+        if self.template_item.pricing_mode == 'fixed':
+            base = self.template_item.reference_price or Decimal('0')
+            return base
 
         try:
             config = self.template_item.pricing_config
         except PricingConfig.DoesNotExist:
             return self.price
 
-        # animal_count 优先，其次 sample_count
+        # 动物分组模式：按数量匹配阶梯折扣
         qty = self.animal_count or self.sample_count or 0
-
-        # 按数量匹配阶梯折扣
         discount = Decimal('1.0')
         for tier in config.tiers.filter(apply_to='animal').order_by('-sort_order'):
             if qty >= tier.min_qty:
@@ -300,7 +306,12 @@ class QuoteLineItem(models.Model):
         return price
 
     def recalc_derived_variables(self):
-        """根据源变量自动计算衍生变量。被 save() 和 load_from_template() 调用。"""
+        """根据源变量自动计算衍生变量。被 save() 和 load_from_template() 调用。
+        固定报价模式跳过动物计算。"""
+        # 固定报价模式：不计算动物相关变量
+        if self.template_item and self.template_item.pricing_mode == 'fixed':
+            return False
+
         changed = False
 
         # 1. 动物总数 = 剂量组数 × 每组动物数（当两者都有值时自动算）

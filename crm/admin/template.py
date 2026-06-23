@@ -1,5 +1,6 @@
 """报价模板库 Admin (⑤ 模板)"""
 from django.contrib import admin
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin
 from unfold.decorators import display
 from ..models import QuoteTemplate, Study, QuoteTemplateItem, PricingConfig
@@ -34,9 +35,9 @@ class StudyAdmin(ModelAdmin):
 
 @admin.register(QuoteTemplateItem)
 class QuoteTemplateItemAdmin(ModelAdmin):
-    list_display = ('name_preview', 'subtitle_preview', 'summary_col', 'template_link',
+    list_display = ('name_preview', 'subtitle_preview', 'mode_badge', 'summary_col', 'template_link',
                     'reference_price', 'species_tags', 'compliance_note', 'is_package', 'is_optional')
-    list_filter = ('template__category', 'compliance_note', 'is_package', 'is_optional', 'is_system_row')
+    list_filter = ('pricing_mode', 'template__category', 'compliance_note', 'is_package', 'is_optional', 'is_system_row')
     search_fields = ('name', 'subtitle', 'content_template')
     filter_horizontal = ('applicable_species',)
     readonly_fields = ('content_summary_display',)
@@ -44,8 +45,10 @@ class QuoteTemplateItemAdmin(ModelAdmin):
     fieldsets = (
         ('基本信息', {
             'fields': ('template', 'study', ('name', 'subtitle'), 'cell_label',
-                       ('is_package', 'is_optional', 'is_system_row')),
-            'description': 'subtitle(规格)用于列表中区分同名项目。is_package=勾选后载入Study下所有Cell。'
+                       ('pricing_mode', 'is_package', 'is_optional', 'is_system_row')),
+            'description': ('定价模式说明：<b>动物分组模式</b>=需要填剂量组/动物数/时间点，走阶梯定价。'
+                           '<b>固定报价模式</b>=无动物分组，按参考价直接报价。'
+                           '改为固定报价后，操作界面自动隐藏动物变量区。')
         }),
         ('模板文本', {
             'fields': ('content_template', 'content_summary_display', 'terms_note'),
@@ -82,6 +85,12 @@ class QuoteTemplateItemAdmin(ModelAdmin):
 
     @display(description='模板')
     def template_link(self, obj): return obj.template.name
+
+    @display(description='定价模式')
+    def mode_badge(self, obj):
+        if obj.pricing_mode == 'fixed':
+            return format_html('<span style="color:#2980B9;font-weight:600">🔵 固定报价</span>')
+        return format_html('<span style="color:#27AE60;font-weight:600">🟢 动物分组</span>')
 
 
 @admin.register(PricingConfig)

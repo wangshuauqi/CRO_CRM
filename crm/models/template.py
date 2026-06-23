@@ -94,6 +94,15 @@ class QuoteTemplateItem(models.Model):
     terms_note = models.TextField('备注条款', blank=True,
         help_text='商业条款/备注，如"动物价格以实际采购价格为准，货期45天"。独立于主要内容，导出时显示在备注列。')
 
+    class PricingMode(models.TextChoices):
+        ANIMAL_GROUP = 'animal_group', '🟢 动物分组模式'
+        FIXED = 'fixed', '🔵 固定报价模式'
+
+    # 定价模式
+    pricing_mode = models.CharField('定价模式', max_length=20, choices=PricingMode,
+        default=PricingMode.ANIMAL_GROUP,
+        help_text='动物分组模式：需要填剂量组/动物数/时间点，走阶梯定价。固定报价模式：无动物分组，按参考价直接报价。')
+
     # 参考定价
     reference_price = models.DecimalField('参考报价(万元)', max_digits=12, decimal_places=1, null=True, blank=True)
     typical_duration = models.CharField('典型周期(月)', max_length=200, blank=True, help_text='"2-3"')

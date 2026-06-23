@@ -26,10 +26,11 @@ class QuoteLineItemInline(StackedInline):
     model = QuoteLineItem; extra = 0
     fieldsets = (
         ('基本信息', {
-            'fields': (('seq_number', 'name'), 'section_title'),
-            'description': '提示：先用上方的"📂 从模板载入报价行"按钮批量载入，再逐行修改数量。不要手动逐行添加！'
+            'fields': (('seq_number', 'name'), 'section_title', 'pricing_mode_display'),
+            'description': ('提示：先用上方的"📂 从模板载入报价行"按钮批量载入，再逐行修改。<br>'
+                           '<b>🟢 动物分组</b>=需填下方变量  |  <b>🔵 固定报价</b>=跳过变量区，直接看金额')
         }),
-        ('🔢 修改变量（保存后内容数字自动更新，不要直接改内容！）', {
+        ('🔢 变量区（仅动物分组模式需要填写）', {
             'fields': (
                 ('dose_groups', 'animals_per_group'),
                 ('animal_count', 'timepoints', 'sample_count', 'study_duration_weeks'),
@@ -41,7 +42,8 @@ class QuoteLineItemInline(StackedInline):
                 '动物总数 = 剂量组数 x 每组动物数 | '
                 '样本总数 = 动物总数 x 时间点数 x 2(雌雄) | '
                 '动物费 = 动物总数 x 品系单价<br>'
-                '<b>提示：</b>改这里的数字 -> 保存 -> 主要内容里的数字自动更新。<b>不要直接改主要内容里的数字！</b>'
+                '<b>提示：</b>改这里的数字 -> 保存 -> 主要内容里的数字自动更新。<b>不要直接改主要内容里的数字！</b><br>'
+                '<b>固定报价模式的行请跳过此区域。</b>'
                 '</div>'
             )
         }),
@@ -51,11 +53,20 @@ class QuoteLineItemInline(StackedInline):
         }),
         ('金额', {
             'fields': ('price', 'price_auto_calculated'),
+            'description': '固定报价模式：直接填写价格或使用模板参考价。动物分组模式：由阶梯定价自动计算。'
         }),
         ('其他', {
             'fields': ('duration', 'notes', 'is_optional', 'sort_order'),
         }),
     )
+    readonly_fields = ('pricing_mode_display',)
+
+    def pricing_mode_display(self, obj):
+        if obj.template_item and obj.template_item.pricing_mode == 'fixed':
+            return '🔵 固定报价模式 — 该行不涉及动物分组，跳过变量区，直接看金额'
+        elif obj.template_item and obj.template_item.pricing_mode == 'animal_group':
+            return '🟢 动物分组模式 — 请在变量区填写剂量组数/每组动物数/时间点'
+        return '—'
 
 class QuoteTemplateItemInline(TabularInline):
     model = QuoteTemplateItem; extra = 1
