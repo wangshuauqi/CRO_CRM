@@ -50,12 +50,7 @@ class QuoteLineItemInline(StackedInline):
         }),
         ('金额', {
             'fields': ('price', 'price_auto_calculated'),
-            'description': (
-                '<div style="background:#E8F8F5;padding:8px 12px;border-radius:6px;font-size:13px;">'
-                '<b>🔵 固定价：</b>可直接手动修改，不会被覆盖。'
-                '<b>🟢 分组价：</b>勾选"自动"由阶梯定价算，取消后可手动改。'
-                '</div>'
-            )
+            'description': '',  # 由 get_fieldsets 动态设置
         }),
         ('其他', {
             'fields': ('duration', 'notes', 'is_optional', 'sort_order'),
@@ -64,15 +59,35 @@ class QuoteLineItemInline(StackedInline):
     readonly_fields = ('pricing_mode_display',)
 
     def get_fieldsets(self, request, obj=None):
-        """固定报价行：移除变量区 fieldset"""
-        fieldsets = list(super().get_fieldsets(request, obj))
-        # obj 可能是 QuoteLineItem（已有行）或 Quote（父对象/新行），只对 QuoteLineItem 判断
+        """根据定价模式返回不同的 fieldset：固定价隐藏变量区 + 不同金额描述"""
+        fieldsets = super().get_fieldsets(request, obj)
         from crm.models import QuoteLineItem
-        if isinstance(obj, QuoteLineItem) and obj.pk:
-            is_fixed = obj.template_item and obj.template_item.pricing_mode == 'fixed'
-            if is_fixed:
-                fieldsets = [fs for fs in fieldsets if not fs[0].startswith('🔢')]
-        return fieldsets
+        if not isinstance(obj, QuoteLineItem) or not obj.pk:
+            return fieldsets
+
+        is_fixed = obj.template_item and obj.template_item.pricing_mode == 'fixed'
+        new_fieldsets = []
+
+        for fs in fieldsets:
+            title = fs[0]
+            opts = fs[1] if len(fs) > 1 else {}
+
+            # 固定价：跳过变量区
+            if is_fixed and title.startswith('🔢'):
+                continue
+
+            # 替换金额描述
+            if title == '金额':
+                opts = dict(opts)
+                if is_fixed:
+                    opts['description'] = '价格可直接手动修改，不会被系统覆盖。如需恢复参考价，请重新从模板载入。'
+                else:
+                    opts['description'] = '勾选"价格自动计算"时，系统按 animal_count 匹配阶梯折扣自动算。取消后可手动修改。'
+                new_fieldsets.append((title, opts))
+            else:
+                new_fieldsets.append(fs)
+
+        return new_fieldsets
 
     def pricing_mode_display(self, obj):
         if obj.template_item and obj.template_item.pricing_mode == 'fixed':
