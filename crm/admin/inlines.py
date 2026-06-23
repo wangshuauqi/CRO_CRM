@@ -29,8 +29,7 @@ class QuoteLineItemInline(StackedInline):
     fieldsets = (
         ('基本信息', {
             'fields': (('seq_number', 'name'), 'section_title', 'pricing_mode_display'),
-            'description': ('先用上方的"📂 从模板载入报价行"批量载入，再逐行修改。<br>'
-                           '<b>🟢 分组价</b>=需填变量区 | <b>🔵 固定价</b>=变量区自动隐藏，直接看金额')
+            'description': ('先用上方的"📂 从模板载入报价行"批量载入，再逐行修改。')
         }),
         ('🔢 变量区', {
             'fields': (
@@ -63,6 +62,17 @@ class QuoteLineItemInline(StackedInline):
         }),
     )
     readonly_fields = ('pricing_mode_display',)
+
+    def get_fieldsets(self, request, obj=None):
+        """固定报价行：移除变量区 fieldset"""
+        fieldsets = list(super().get_fieldsets(request, obj))
+        if obj and obj.pk:
+            tpl_item = obj.template_item
+            is_fixed = tpl_item and tpl_item.pricing_mode == 'fixed'
+            if is_fixed:
+                # 移除 "🔢 变量区" fieldset（标题以 🔢 开头）
+                fieldsets = [fs for fs in fieldsets if not fs[0].startswith('🔢')]
+        return fieldsets
 
     def pricing_mode_display(self, obj):
         if obj.template_item and obj.template_item.pricing_mode == 'fixed':
