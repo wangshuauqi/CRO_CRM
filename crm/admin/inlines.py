@@ -24,13 +24,15 @@ class CostBreakdownInline(StackedInline):
 
 class QuoteLineItemInline(StackedInline):
     model = QuoteLineItem; extra = 0
+    form = None  # 将在 __init__.py 中延迟注入
+
     fieldsets = (
         ('基本信息', {
             'fields': (('seq_number', 'name'), 'section_title', 'pricing_mode_display'),
-            'description': ('提示：先用上方的"📂 从模板载入报价行"按钮批量载入，再逐行修改。<br>'
-                           '<b>🟢 动物分组</b>=需填下方变量  |  <b>🔵 固定报价</b>=跳过变量区，直接看金额')
+            'description': ('先用上方的"📂 从模板载入报价行"批量载入，再逐行修改。<br>'
+                           '<b>🟢 分组价</b>=需填变量区 | <b>🔵 固定价</b>=变量区自动隐藏，直接看金额')
         }),
-        ('🔢 变量区（仅动物分组模式需要填写）', {
+        ('🔢 变量区', {
             'fields': (
                 ('dose_groups', 'animals_per_group'),
                 ('animal_count', 'timepoints', 'sample_count', 'study_duration_weeks'),
@@ -38,25 +40,21 @@ class QuoteLineItemInline(StackedInline):
             ),
             'description': (
                 '<div style="background:#FFF3CD;padding:8px 12px;border-radius:6px;font-size:13px;">'
-                '<b>自动计算：</b>'
-                '动物总数 = 剂量组数 x 每组动物数 | '
-                '样本总数 = 动物总数 x 时间点数 x 2(雌雄) | '
-                '动物费 = 动物总数 x 品系单价<br>'
-                '<b>提示：</b>改这里的数字 -> 保存 -> 主要内容里的数字自动更新。<b>不要直接改主要内容里的数字！</b><br>'
-                '<b>固定报价模式的行请跳过此区域。</b>'
+                '<b>自动计算：</b>动物总数=剂量组数×每组动物数 | 样本总数=动物总数×时间点数×2(雌雄)<br>'
+                '<b>固定价行此区域自动隐藏。</b>'
                 '</div>'
             )
         }),
-        ('主要内容（由上方变量自动生成）', {
+        ('主要内容', {
             'fields': ('content', 'content_auto_generated'),
-            'description': '此文本由上方变量自动生成。启用"文本自动生成"时，改变量保存后此处自动更新。关闭后可手动编辑，但下次开启自动生成时会被覆盖。'
+            'description': '有占位符({变量名})时勾选"文本自动生成"，保存时变量区数字自动替换到内容中。'
         }),
         ('金额', {
             'fields': ('price', 'price_auto_calculated'),
             'description': (
                 '<div style="background:#E8F8F5;padding:8px 12px;border-radius:6px;font-size:13px;">'
-                '<b>🔵 固定报价行：</b>价格可<b>直接手动修改</b>，不会自动重算。<br>'
-                '<b>🟢 动物分组行：</b>勾选"价格自动计算"时由阶梯定价自动算，取消后可手动改。'
+                '<b>🔵 固定价：</b>可直接手动修改，不会被覆盖。'
+                '<b>🟢 分组价：</b>勾选"自动"由阶梯定价算，取消后可手动改。'
                 '</div>'
             )
         }),

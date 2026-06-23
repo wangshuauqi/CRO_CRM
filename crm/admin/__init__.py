@@ -24,8 +24,12 @@ from . import quotation
 from . import contract
 from . import messaging
 
-# 延迟注入 QuoteAdmin 的 inlines（避免循环引用）
+# 延迟注入 QuoteAdmin 的 inlines 和 QuoteLineItemInline 的 form（避免循环引用）
 from .inlines import QuoteLineItemInline
 from .quotation import QuoteAdmin
+from crm.forms import QuoteLineItemForm
+
 if not QuoteAdmin.inlines:
     QuoteAdmin.inlines = [QuoteLineItemInline]
+if QuoteLineItemInline.form is None:
+    QuoteLineItemInline.form = QuoteLineItemForm
