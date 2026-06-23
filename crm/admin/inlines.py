@@ -53,7 +53,12 @@ class QuoteLineItemInline(StackedInline):
         }),
         ('金额', {
             'fields': ('price', 'price_auto_calculated'),
-            'description': '固定报价模式：直接填写价格或使用模板参考价。动物分组模式：由阶梯定价自动计算。'
+            'description': (
+                '<div style="background:#E8F8F5;padding:8px 12px;border-radius:6px;font-size:13px;">'
+                '<b>🔵 固定报价行：</b>价格可<b>直接手动修改</b>，不会自动重算。<br>'
+                '<b>🟢 动物分组行：</b>勾选"价格自动计算"时由阶梯定价自动算，取消后可手动改。'
+                '</div>'
+            )
         }),
         ('其他', {
             'fields': ('duration', 'notes', 'is_optional', 'sort_order'),

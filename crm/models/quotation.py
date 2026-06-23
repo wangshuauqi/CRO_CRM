@@ -163,7 +163,7 @@ class Quote(models.Model):
                 study_duration_weeks=defaults.pop('study_duration_weeks', None),
                 is_glp=(tpl_item.compliance_note == 'GLP'),
                 price=tpl_item.reference_price,
-                price_auto_calculated=True,
+                price_auto_calculated=(tpl_item.pricing_mode != 'fixed'),  # 固定价模式允许手动调价
                 duration=tpl_item.typical_duration,
                 notes=combined_notes[:200],
                 is_optional=tpl_item.is_optional,
