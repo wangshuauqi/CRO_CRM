@@ -98,8 +98,9 @@ class BDActivity(models.Model):
             last_activity_date=latest.activity_date if latest else None,
             next_activity_date=next_planned.next_activity_date if next_planned else None,
         )
-        # 自动更新关联商机的健康度
+        # 自动更新关联商机的健康度（延迟导入避免循环引用）
         if self.opportunity_id:
+            from .opportunity import calculate_opportunity_health
             calculate_opportunity_health(self.opportunity)
 
 # ============================================================
