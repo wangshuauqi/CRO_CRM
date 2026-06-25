@@ -87,20 +87,19 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # ============================================================
 # 数据库
 # ============================================================
-# 数据库 — PostgreSQL（多人并发、生产就绪）
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'cro_crm',
-        'USER': 'postgres',
-        'PASSWORD': '1234.com',
-        'HOST': '127.0.0.1',
-        'PORT': '5433',
-        'OPTIONS': {
-            'client_encoding': 'UTF8',
-        },
+# 默认使用 SQLite 开发，设置 DATABASE_URL 环境变量切换 PostgreSQL
+DATABASE_URL = os.getenv('DATABASE_URL', '')
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.parse(DATABASE_URL)
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 # ============================================================
 # 缓存 (开发环境用内存缓存，生产环境用 Redis)

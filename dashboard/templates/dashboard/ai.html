@@ -108,9 +108,9 @@ function askAI() {
   box.scrollTop = box.scrollHeight;
   document.getElementById('askBtn').disabled = true;
 
-  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  function getCSRF(){var m=document.cookie.match(/csrftoken=([^;]+)/);if(m)return m[1];var el=document.querySelector('[name=csrfmiddlewaretoken]');return el?el.value:'';}
   fetch('/api/ai/analysis/', {
-    method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrf},
+    method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCSRF()},
     body:JSON.stringify({question:q})
   }).then(r=>r.json()).then(d=>{
     loading.className = 'chat-msg ai'; loading.textContent = d.answer || d.error;

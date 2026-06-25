@@ -34,3 +34,6 @@ fixtures/*.json
 
 # Task outputs
 tasks/
+
+# OMC internal
+.omc/

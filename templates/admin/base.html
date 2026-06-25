@@ -44,7 +44,7 @@
 </style>
 
 <script>
-var aiMessages=[],csrf=document.querySelector('[name=csrfmiddlewaretoken]')?.value||'';
+var aiMessages=[];function getCSRF(){var m=document.cookie.match(/csrftoken=([^;]+)/);if(m)return m[1];return document.querySelector('[name=csrfmiddlewaretoken]')?.value||'';}
 var dragEl=null,dragStartX=0,dragStartY=0,elStartLeft=0,elStartTop=0;
 var useTopLeft=false;
 
@@ -89,8 +89,8 @@ function sendAIMsg(){
   l.innerHTML='<div class="ai-msg-content"><span class="spinner"></span> 思考中...</div>';
   var b=document.getElementById('aiChatMessages');b.appendChild(l);b.scrollTop=b.scrollHeight;
   var ctx=aiMessages.slice(-6).map(function(m){return m.content;}).join(' | ');
-  fetch('/api/ai/chat/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({question:q,context:ctx,page:window.location.pathname})})
-    .then(function(r){return r.json()}).then(function(d){l.querySelector('.ai-msg-content').textContent=d.answer||d.error||'error'});
+  fetch('/api/ai/chat/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCSRF()},body:JSON.stringify({question:q,context:ctx,page:window.location.pathname})})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(d){l.querySelector('.ai-msg-content').textContent=d.answer||d.error||'AI返回空结果'}).catch(function(e){l.querySelector('.ai-msg-content').textContent='AI服务异常: '+e.message+', 请刷新页面后重试';});
 }
 function sendQuickMsg(m){document.getElementById('aiChatInput').value=m;sendAIMsg()}
 function clearAIChat(){aiMessages=[];document.getElementById('aiChatMessages').innerHTML='';addMsg('bot','对话已清空。')}
